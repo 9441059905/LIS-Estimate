@@ -1,0 +1,1226 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lift Irrigation Estimate Generator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: masthead + estimate plate, then a three-column workspace (steps · form · live total), then tabbed department-format outputs. */
+:root{
+  --bg:#f3f5f2; --paper:#ffffff; --ink:#17231f; --muted:#5c6b66; --line:#d5ddd8; --soft:#e8eeea;
+  --canal:#0e5a6b; --canal-2:#0b4654; --paddy:#4f7d21; --silt:#a5651a; --water:#cfe6ea; --waterline:#3f8fa1; --danger:#a3361c; --l1:#e5f1d6;
+  --f-display:'Archivo','Arial Narrow',system-ui,sans-serif; --f-body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --f-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#101715;--paper:#16201d;--ink:#e3ebe7;--muted:#9aaba5;--line:#2c3a36;--soft:#1d2a26;--canal:#5fb3c4;--canal-2:#8fcfdb;--paddy:#9cc66a;--silt:#e0a55a;--water:#163942;--waterline:#5fb3c4;--danger:#f08a6c;--l1:#24391a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101715;--paper:#16201d;--ink:#e3ebe7;--muted:#9aaba5;--line:#2c3a36;--soft:#1d2a26;--canal:#5fb3c4;--canal-2:#8fcfdb;--paddy:#9cc66a;--silt:#e0a55a;--water:#163942;--waterline:#5fb3c4;--danger:#f08a6c;--l1:#24391a;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body);margin:0}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3,h4{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+.eyebrow{font:600 11px/1.2 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.muted{color:var(--muted)} small{font-size:12px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--canal);outline-offset:2px}
+.mast{background:var(--canal-2);color:#f2f7f6;margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px)}
+:root[data-theme="dark"] .mast{background:#0b2a31}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .mast{background:#0b2a31}}
+.mast .wrap{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-block:12px}
+.brand{font:800 17px/1.1 var(--f-display);letter-spacing:.01em}.brand em{font-style:normal;font-weight:500;opacity:.8}
+.mast nav{display:flex;gap:18px;flex-wrap:wrap;font-size:13px}.mast a{color:#d9ecef;text-decoration:none}.mast a:hover{text-decoration:underline}
+.codes{background:var(--soft);border-bottom:1px solid var(--line);font:500 12px/1 var(--f-mono);color:var(--muted)}
+.codes .wrap{padding-block:8px;overflow-x:auto;white-space:nowrap}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;padding-block:32px 24px;align-items:start}
+.hero h1{font-size:clamp(28px,3.6vw,44px);line-height:1.05;font-weight:800}
+.hero h1 span{color:var(--canal)}
+.hero p.lede{max-width:60ch;color:var(--muted);font-size:16px;margin:14px 0 18px}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ctl select,.ghost,.primary{border-radius:6px;padding:9px 14px;border:1px solid var(--line);background:var(--paper)}
+.primary{background:var(--canal);border-color:var(--canal);color:#fff;font-weight:600}
+:root[data-theme="dark"] .primary{color:#06252b}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .primary{color:#06252b}}
+.ghost:hover{border-color:var(--canal)}
+.ghost[disabled]{opacity:.4;cursor:default}
+label.file{position:relative;overflow:hidden}label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#presetNote{font-size:13px;color:var(--muted);margin-top:10px;max-width:62ch}
+.plate{background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:4px 0;font-variant-numeric:tabular-nums;box-shadow:0 1px 0 var(--line)}
+.plate .cap{display:flex;justify-content:space-between;padding:10px 16px 6px;font:600 11px var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:1px dashed var(--line)}
+.plate table{width:100%;border-collapse:collapse;font-size:14px}
+.plate th{font-weight:500;color:var(--muted);text-align:left;padding:7px 16px;white-space:nowrap}.plate td{padding:7px 16px 7px 0;font-weight:600}
+.plate tr+tr{border-top:1px solid var(--soft)}
+.plate tr.amt th,.plate tr.amt td{font:800 20px var(--f-display);color:var(--canal);padding-block:12px}
+.how{border-block:1px solid var(--line);background:var(--paper)}
+.how .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;padding-block:20px}
+.how h4{font-size:14px;margin-bottom:4px}.how p{margin:0;font-size:13px;color:var(--muted)}
+.how b{font:700 12px var(--f-mono);color:var(--canal);display:block;margin-bottom:6px}
+#work{padding-block:28px}
+.ws{display:grid;grid-template-columns:250px minmax(0,1fr) 270px;gap:20px;align-items:start}
+#steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
+.stepbtn{display:flex;gap:10px;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;align-items:flex-start}
+.stepbtn:hover{background:var(--soft)}
+.stepbtn.on{background:var(--paper);box-shadow:inset 3px 0 0 var(--canal)}
+.stepbtn .sn{font:600 12px var(--f-mono);color:var(--muted);min-width:20px;padding-top:2px}
+.stepbtn.on .sn{color:var(--canal)}
+.stepbtn b{font-size:14px;font-weight:600;display:block}.stepbtn small{color:var(--muted);display:block;line-height:1.3}
+.stepbtn.off b{text-decoration:line-through;color:var(--muted)}
+#form{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:20px 22px;min-width:0}
+.fhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+.fhead h3{font-size:24px}
+.toggle{display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px;background:var(--soft);padding:6px 12px;border-radius:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px 16px}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld.wide{grid-column:1/-1}
+.fld .lb{font-size:13px;font-weight:500}.fld .lb i{font-style:normal;color:var(--muted);font-weight:400;font-size:12px}
+.fld input,.fld select,.fld textarea,.mini input,.qt input,.qt textarea,.search input,.search select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:5px;background:var(--bg);font-variant-numeric:tabular-nums;min-width:0}
+.fld input:focus,.fld select:focus{border-color:var(--canal)}
+.fld.chk{flex-direction:row;align-items:center;gap:8px;font-size:13px;font-weight:500;grid-column:span 2}
+.fld.chk input{width:18px;height:18px;accent-color:var(--canal)}
+.auto{font:500 12px var(--f-mono);color:var(--paddy)}
+.hint{color:var(--muted)}
+.insight{margin-top:22px;padding:16px;background:var(--soft);border-radius:6px}
+.insight:empty{display:none}
+.insight h4{font-size:15px;margin-bottom:8px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px 18px;margin:0}
+.kv div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted var(--line);padding:3px 0}
+.kv dt{color:var(--muted);font-size:13px}.kv dd{margin:0;font-weight:600;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.kv.tight{grid-template-columns:1fr}
+.kv .sum{border-bottom:2px solid var(--ink)}
+.warn{color:var(--danger);font-size:13px;margin:8px 0 0;padding-left:10px;border-left:3px solid var(--danger)}
+.fnav{display:flex;justify-content:space-between;margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
+.side{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
+#summary{background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--canal);border-radius:8px;padding:16px}
+#summary .big{font:800 30px/1 var(--f-display);color:var(--canal);margin:0 0 14px;font-variant-numeric:tabular-nums}
+#summary .big span{font-size:15px;font-weight:500;color:var(--muted)}
+.chip{display:inline-block;font:600 11px/1 var(--f-body);padding:4px 7px;border-radius:10px;letter-spacing:.02em;vertical-align:middle}
+.chip.q{background:var(--silt);color:#fff;margin-left:6px}
+:root[data-theme="dark"] .chip.q{color:#1b1206}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .chip.q{color:#1b1206}}
+.chip.warnc{background:transparent;border:1px solid var(--danger);color:var(--danger)}
+.chip.block{display:block;margin-top:10px;text-align:center;padding:7px}
+.side .ctl{margin-top:12px}.side .ctl button,.side .ctl label{flex:1 1 auto;text-align:center}
+.tblwrap{overflow-x:auto;max-width:100%}
+table.mini,table.qt{border-collapse:collapse;width:100%;font-size:13px}
+.mini th,.mini td,.qt th,.qt td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+.mini th,.qt th{font-weight:600;color:var(--muted);font-size:12px}
+.mini caption{text-align:left;font-size:12px;color:var(--muted);padding:10px 0 4px}
+.calc .best td{background:var(--l1);font-weight:600}
+.qt td:nth-child(2){min-width:280px}.qt textarea{resize:vertical}
+.qt th small,.qt td small{display:block;color:var(--muted);font-weight:400}
+.qt td.l1 input{background:var(--l1);border-color:var(--paddy)}
+.qt input[type=number]{min-width:90px}
+.x{border:0;background:none;color:var(--danger);font-size:13px;padding:2px 4px}
+.agencies{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:14px 0}
+.agency{border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;margin:0;min-width:0}
+.agency legend{font:600 12px var(--f-body);color:var(--canal);padding:0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rowbtns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.lede{color:var(--muted);margin:0 0 6px;max-width:75ch}
+.search{display:flex;gap:8px;margin:12px 0}.search select{width:auto}
+.libres{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+.libitem{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line);padding:8px 0}
+.libitem p{margin:3px 0 0;font-size:13px}.libitem b{font-family:var(--f-mono);font-size:13px}
+#output{padding-block:8px 40px}
+.outhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.outhead h2{font-size:28px}
+#tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:2px solid var(--line)}
+#tabs button{border:0;background:none;padding:10px 14px;font-weight:500;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-2px;color:var(--muted)}
+#tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--canal);font-weight:600}
+#out{background:var(--paper);border:1px solid var(--line);border-top:0;padding:22px;min-width:0}
+.dochead{text-align:center;margin:10px 0 16px}.dochead p{margin:0;font:600 11px var(--f-body);letter-spacing:.14em;color:var(--muted)}
+.dochead h3{font-size:19px;margin:6px 0;letter-spacing:.04em}.dochead .work{font:400 13px var(--f-body);letter-spacing:0;color:var(--ink);max-width:90ch;margin:0 auto}
+table.doc{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.doc th,.doc td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}
+.doc thead th{background:var(--soft);font-weight:600;font-size:12px}
+.doc th small{display:block;font-weight:400;color:var(--muted)}
+.doc .num{text-align:right;white-space:nowrap}
+.doc .code{font:500 12px var(--f-mono);white-space:nowrap}
+.doc .desc{min-width:320px;max-width:70ch}
+.doc td.desc small{display:block}
+.doc tr.grp td{background:var(--soft);font-weight:700;font-family:var(--f-display)}
+.doc tr.sum td{font-weight:700;border-top:2px solid var(--ink)}
+.doc tr.sum.big td{font:800 16px var(--f-display);color:var(--canal)}
+.doc tr.ih td{font-weight:600;border-top:2px solid var(--line)}
+.doc tr.sub td{font-weight:600;background:var(--bg)}
+.doc .mdesc{padding-left:22px;color:var(--muted)}
+.doc td.l1{background:var(--l1);font-weight:700}
+.doc.calc td.f{font:400 12px var(--f-mono);color:var(--muted)}
+.datablk{margin-bottom:24px}.datablk h4{font-size:15px}.datablk p.desc{font-size:13px;margin:4px 0 8px;max-width:100ch}
+#out h4{margin:20px 0 8px;font-size:16px}
+.note{font-size:14px;max-width:90ch;margin-top:14px}
+.dwgwrap{overflow-x:auto;border:1px solid var(--line);border-radius:4px}
+svg.dwg{display:block;width:100%;min-width:640px;height:auto;font-family:var(--f-mono)}
+.dwg .paper{fill:var(--paper)}
+.dwg .gl{fill:none;stroke:var(--silt);stroke-width:2;stroke-dasharray:0}
+.dwg .water{fill:var(--water);stroke:var(--waterline);stroke-width:1}
+.dwg .struct{fill:none;stroke:var(--ink);stroke-width:2}
+.dwg .bldg{fill:var(--soft);stroke:var(--ink);stroke-width:1.5}
+.dwg .pump{fill:var(--paddy);stroke:var(--ink);stroke-width:1}
+.dwg .pipe{fill:none;stroke:var(--canal);stroke-width:3}
+.dwg .pipe.thick{stroke-width:5}
+.dwg .valve{fill:var(--silt)}
+.dwg .dash{stroke:var(--waterline);stroke-dasharray:4 3}
+.dwg .lbl{fill:var(--ink);font-size:11px}.dwg .lbl.b{font-weight:600}.dwg .lbl.s{font-size:10px}
+.basis .wrap{padding-block:28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.basis h2{font-size:24px;margin-bottom:10px}.basis ul{margin:0;padding-left:18px;font-size:14px}.basis li{margin:4px 0}
+.basis code{font:500 12px var(--f-mono);background:var(--soft);padding:1px 5px;border-radius:3px}
+footer.site{border-top:1px solid var(--line);font-size:12px;color:var(--muted)}footer.site .wrap{padding-block:18px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;font-size:14px;z-index:20}
+@media (max-width:1100px){.ws{grid-template-columns:220px minmax(0,1fr)}.side{grid-column:1/-1;position:static}}
+@media (max-width:760px){.ws>*{min-width:0}.plate td,.plate th{padding-inline:8px}.hero .wrap,.basis .wrap{grid-template-columns:1fr}.how .wrap{grid-template-columns:1fr 1fr}.ws{grid-template-columns:1fr}#steps{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:6px}#steps li{flex:0 0 auto}.stepbtn small{display:none}.stepbtn.on{box-shadow:inset 0 -3px 0 var(--canal)}#form{padding:16px}.fld.chk{grid-column:1/-1}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media print{.mast,.codes,.hero,.how,#work,.basis,footer.site,#tabs,.outhead .ctl{display:none!important}#out{border:0;padding:0}body{background:#fff;color:#000}}
+</style>
+
+<header class="mast"><div class="wrap"><div class="brand">LIS <em>Estimate Generator</em></div>
+<nav aria-label="Sections"><a href="#how">How it works</a><a href="#basis">Design basis</a><a href="#work">Workspace</a><a href="#output">Estimate</a><a href="https://madhu5frnz.github.io/mad/" target="_blank" rel="noopener">Canal crossings →</a><a href="https://madhu5frnz.github.io/mad/transformer/" target="_blank" rel="noopener">Transformer estimate →</a></nav></div></header>
+<div class="codes"><div class="wrap">SoR 2026-27 (TG Common SoR, Zone-III) · IS 5120 · IS 9137 · IS 3589 · IS 8329 · IS 14846 · IS 5312 · IS 1180 · IS 3043 · IS 7098 · IS 3370 · IS 456 · IS 10430 · IS 4745 · ANSI/HI 9.8 · CPHEEO</div></div>
+
+<section class="hero"><div class="wrap">
+  <div><p class="eyebrow">I &amp; CAD · Lift irrigation schemes</p>
+  <h1>Lift scheme estimate, <span>from the source to the field channel.</span></h1>
+  <p class="lede">Enter the scheme one component at a time: transformer yard, pump house, suction and delivery, sump and intake, pressure main with ZVV and air valves, delivery cistern and canals. The page designs the hydraulics, prices every item at SoR 2026-27 rates, compiles quotations for non-SSR items, and builds the estimate in the department format.</p>
+  <div class="ctl"><select id="preset" aria-label="Load an example"></select><button type="button" class="ghost" onclick="document.getElementById('work').scrollIntoView({behavior:'smooth'})">Open workspace</button></div>
+  <p id="presetNote"></p></div>
+  <div class="plate" aria-live="polite"><div class="cap"><span>Scheme · estimate plate</span><span>SoR 2026-27</span></div><div id="plate"></div></div>
+</div></section>
+
+<section class="how" id="how"><div class="wrap">
+  <div><b>01</b><h4>Hydraulics first</h4><p>Ayacut and duty give the discharge. Levels and the main length give the head, pump and motor rating.</p></div>
+  <div><b>02</b><h4>Components in order</h4><p>Transformer yard, pump house, piping, sump, pressure main, cistern, canals. Each step can be left out.</p></div>
+  <div><b>03</b><h4>SoR and quotations</h4><p>Every SSR item is priced from TG SoR 2026-27 with its code. An item that is not in SSR is marked "Not in SSR", and its rate comes from agency quotations, with the lowest rate adopted and a comparative statement compiled.</p></div>
+  <div><b>04</b><h4>Department format</h4><p>General abstract, abstracts, detailed estimate, data, comparative statement, seigniorage and Excel.</p></div>
+</div></section>
+
+<section id="work"><div class="wrap"><div class="ws">
+  <nav aria-label="Estimate steps"><ol id="steps"></ol></nav>
+  <div id="form" aria-live="polite"><p class="muted">Loading SoR 2026-27 rates…</p></div>
+  <aside class="side"><div id="summary"></div>
+    <div class="ctl"><button type="button" class="primary" id="xl">Download Excel</button><button type="button" class="ghost" id="sv">Save inputs</button><label class="ghost file">Open inputs<input type="file" id="op" accept=".json,application/json"></label><button type="button" class="ghost" id="pr" hidden>Print</button></div>
+  </aside>
+</div></div></section>
+
+<section id="output"><div class="wrap">
+  <div class="outhead"><div><p class="eyebrow">Output</p><h2>Estimate</h2></div></div>
+  <div id="tabs" role="tablist"></div>
+  <div id="out"></div>
+</div></section>
+
+<section class="basis" id="basis"><div class="wrap">
+  <div><h2>Design basis</h2><ul>
+    <li>Design discharge = ayacut ÷ duty; pumping discharge scaled to pumping hours.</li>
+    <li>Friction by Hazen-Williams; pump house losses by ΣK·v²/2g; economic diameter by least annual cost (capital × CRF + energy).</li>
+    <li>Motor = shaft power + margin, next IE3 standard rating (IS 12615). Transformer = input kW ÷ 0.95 × 1.25.</li>
+    <li>Surge by Joukowsky a·V/g with residual fraction when ZVV and air cushion valve are provided; MS thickness per IS 5822 with 1 mm allowance.</li>
+    <li>Sump submergence per ANSI/HI 9.8: S = D(1 + 2.3 Fr). Canal section by Manning with free board per IS 10430.</li>
+  </ul></div>
+  <div><h2>Rates</h2><ul>
+    <li><span id="libcount">—</span> SoR 2026-27 items: Irrigation Part-I item rates (Standard Data 2026-27, Zone-III) and Electrical Part-III.</li>
+    <li>MS pipes (IS 3589, lined & coated), laying, DI pipes, sluice, reflux, butterfly, air valves, ZVV, QRDA and dismantling joints from Public Health Part-IV, with 5% conveyance and CP &amp; OH 13.615% as in the model estimate.</li>
+    <li>MS specials priced per kg from plate rate Rs 63,000/MT (Part-IV note) with fabrication, erection and painting.</li>
+    <li>Items not in SSR are <code>Not in SSR</code> quotation items. The lowest quoted rate is adopted and the comparative statement is compiled.</li>
+    <li>LS items: labour cess 1%, NAC 0.1%, seigniorage with DMF 30%, SMET 2% and permit fee 0.8×, then GST 18% on ECV + LS.</li>
+  </ul></div>
+</div></section>
+<footer class="site"><div class="wrap">Lift irrigation estimate generator · I&amp;CAD Department, Government of Telangana · SoR 2026-27 · Results are a design aid and must be checked by the competent engineer.</div></footer>
+<div id="toast" role="status" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+/* ===== LIS Estimate engine: rates, hydraulic design, quantities ===== */
+'use strict';
+const G = 9.81;
+const CPOH = 0.13615;
+const LIB = {};          // code -> {c,d,u,r,l,src,grp}
+let SOR = null;          // raw data
+function loadLib(data) {
+  SOR = data;
+  data.irr.forEach(([c, d, u, r, l]) => { LIB[c] = { c, d, u, r, l, src: 'SoR 2026-27 Part-I (I&CAD), Zone-III', kind: 'IRR' }; });
+  data.elec.forEach(([c, d, u, r, s]) => { LIB[c] = { c, d, u, r, src: 'SoR 2026-27 Part-III (Electrical)', grp: s, kind: 'ELEC' }; });
+}
+const tail = c => { const x = LIB[c]; if (!x) return ''; const i = x.d.lastIndexOf('—'); return i >= 0 ? x.d.slice(i + 1).trim() : x.d; };
+function subItems(prefix) { return Object.keys(LIB).filter(k => k.startsWith(prefix + '(')).map(k => LIB[k]); }
+// choose a sub-item whose numeric size (parsed from tail) is >= need
+function pickBySize(prefix, need, re, filt) {
+  let arr = subItems(prefix).map(x => { const m = tail(x.c).match(re); return m ? { x, v: parseFloat(m[1]) } : null; }).filter(Boolean);
+  if (filt) arr = arr.filter(a => filt(tail(a.x.c)));
+  arr.sort((a, b) => a.v - b.v);
+  const hit = arr.find(a => a.v >= need - 1e-9) || arr[arr.length - 1];
+  return hit ? { code: hit.x.c, size: hit.v, over: hit.v < need } : null;
+}
+
+/* ---------- Public Health (Part-IV) tables, SoR 2026-27 (ex-factory, excl. taxes) ---------- */
+const PH = {
+  diAV: { 50: [30745, 30745, 39560], 80: [41016, 41016, 41016], 100: [47888, 47888, 55070], 150: [58298, 58298, 66625], 200: [63850, 63850, 74260], 300: [103455, 103455, 113905] },
+  diGV: { 50: [7360, 7360, 12439], 80: [9426, 9426, 15337], 100: [12434, 12434, 17389], 150: [19577, 19577, 29004], 200: [32532, 32532, 48920], 250: [45058, 45058, 72663], 300: [68098, 68098, 117862], 350: [206179, 206179, 344900], 400: [216249, 216249, 350810], 450: [372041, 372041, 699327], 500: [395083, 395083, 742639], 600: [508754, 508754, 956304] },
+  diBFV: { 150: [78461, 78461, 80993], 200: [85456, 88230, 103668], 250: [99568, 102462, 120012], 300: [118806, 122304, 136415], 350: [135933, 148297, 172720], 400: [171210, 193973, 225841], 450: [187958, 208609, 265678], 500: [189744, 223971, 356159], 600: [248686, 351120, 413392], 700: [490950, 518029, 778576], 800: [532249, 554677, 1136362], 900: [696076, 696076, null], 1000: [872565, 872565, 1647797], 1100: [1003450, 1003450, null], 1200: [1169137, 1169137, 1840795], 1400: [2512703, 2512703, null], 1600: [2996167, 2996167, null], 1800: [3674971, 3674971, null], 2000: [6277801, 6277801, null] },
+  diNRV: { 100: [31090, 34544, null], 150: [52206, 58007, null], 200: [79170, 83880, 123017], 250: [87128, 92406, 149407], 300: [109214, 115710, 181886], 350: [128539, 136253, 206897], 400: [156146, 165484, 209494], 500: [198533, 210552, 265521], 600: [297869, 315775, 391423], 700: [429941, 468873, 573115], 800: [537581, 585885, 722674] },
+  zvvCI: { 150: [66761, 77929, 82534, 90790], 200: [69746, 80207, 86224, 94844], 250: [78693, 90496, 97284, 107013], 300: [88559, 101843, 109484, 120430] },
+  zvvMS: { 350: [94324, 108471, 116607, 128266, 8173], 400: [104261, 119899, 128891, 141786, 9854], 450: [121263, 139453, 149912, 164904, 11776], 500: [140150, 161170, 173259, 190585, 12740], 550: [150537, 171131, 188479, 207326, 16464], 600: [168552, 193833, 208371, 229208, 23486], 650: [188674, 207544, 235905, 254653, 26559], 700: [219922, 242033, 274962, 296954, 31726], 750: [243595, 267989, 304524, 328919, 35619], 800: [296742, 341256, 366847, 403530, 40138], 900: [352697, 405602, 427824, 479625, 48552], 1000: [427824, 427824, 427824, 594508, 61649], 1100: [545067, 618062, 673855, 741242, 71385], 1200: [656037, 721655, 822120, 885694, 80758], 1400: [984056, 1082480, 1233180, 1328536, 113566], 1500: [1146593, 1261241, 1433209, 1547739, 115837], 1600: [1169524, 1286463, 1461874, 1578691, 121137] },
+  qrda: { 100: [61050, 70209, 77228, 84948], 150: [92776, 106693, 117361, 129097], 200: [99025, 113877, 125267, 137793] },
+  djMS: { 350: 69209, 400: 79305, 450: 86040, 500: 102981, 600: 119832, 700: 133313, 750: 136687, 800: 163648, 900: 170729, 1000: 204506, 1100: 221389, 1200: 255164, 1300: 288935, 1400: 323364, 1600: 357204, 1800: 423002, 2000: 526407 },
+  djCI: { 50: 5332, 80: 5837, 100: 7659, 125: 9848, 150: 10803, 200: 15321, 250: 18237, 300: 29181 },
+  flange: { 80: 884, 100: 1219, 125: 1465, 150: 1954, 200: 2439, 250: 3177, 300: 3616, 350: 5242, 400: 6549, 450: 7615, 500: 9059, 600: 11403, 700: 16095, 750: 17702, 800: 19825, 900: 22767, 1000: 26828, 1100: 30733, 1200: 40712 },
+  mhCover: 2716
+};
+const keysN = o => Object.keys(o).map(Number).sort((a, b) => a - b);
+const pickKey = (o, need) => { const k = keysN(o); return k.find(v => v >= need) || k[k.length - 1]; };
+const STD_D = [80, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1800, 2000, 2200, 2400, 2600, 2800, 3000];
+const MOTOR_KW = [3.7, 5.5, 7.5, 9.3, 11, 15, 18.5, 22, 30, 37, 45, 55, 75, 90, 110, 132, 160, 200, 250, 315, 355, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1250, 1500, 2000];
+const AL_AMP = [[16, 75], [25, 95], [35, 115], [50, 135], [70, 165], [95, 200], [120, 230], [150, 260], [185, 295], [240, 345], [300, 390], [400, 450]]; // XLPE Al armoured 3.5C, in ground (IS 7098 Pt-1 tables, rounded)
+const nextStd = (arr, v) => arr.find(a => a >= v - 1e-9) || arr[arr.length - 1];
+const area = d => Math.PI * d * d / 4;
+const r2 = x => Math.round((+x || 0) * 100) / 100;
+const r3 = x => Math.round((+x || 0) * 1000) / 1000;
+const ceil = Math.ceil;
+
+/* Hazen-Williams head loss (m) */
+const hfHW = (L, Q, C, D) => 10.67 * L * Math.pow(Q, 1.852) / (Math.pow(C, 1.852) * Math.pow(D, 4.8704));
+/* Manning normal depth for trapezoid with b = ratio*y */
+function canalSection(Q, n, S, z, ratio, bMin) {
+  const f = y => { const b = Math.max(ratio * y, bMin); const A = (b + z * y) * y, P = b + 2 * y * Math.sqrt(1 + z * z); return (1 / n) * A * Math.pow(A / P, 2 / 3) * Math.sqrt(S) - Q; };
+  let lo = 0.02, hi = 8; for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; f(m) > 0 ? hi = m : lo = m; }
+  let y = (lo + hi) / 2; y = Math.ceil(y * 100) / 100; let b = Math.max(Math.ceil(ratio * y * 20) / 20, bMin);
+  const A = (b + z * y) * y, P = b + 2 * y * Math.sqrt(1 + z * z); const V = (1 / n) * Math.pow(A / P, 2 / 3) * Math.sqrt(S);
+  const FB = Q < 0.75 ? 0.3 : Q < 1.5 ? 0.5 : Q < 85 ? 0.6 : 0.75; // IS 10430 (lined canals)
+  return { y, b, A, P, R: A / P, V, Qcap: A * V, FB, D: y + FB };
+}
+
+/* ======================= DESIGN ======================= */
+function design(S) {
+  const h = S.hyd, D = { notes: [], warn: [] };
+  D.Qcus = h.Qover > 0 ? +h.Qover : S.proj.ayacut / h.duty;
+  D.Qd = D.Qcus * 0.0283168;
+  D.Qp = D.Qd * 24 / h.hours;
+  D.nTot = +h.nWork + +h.nStby;
+  D.q = D.Qp / h.nWork;
+  // pump-house piping
+  D.Ds = h.sucD > 0 ? +h.sucD : nextStd(STD_D, Math.sqrt(4 * D.q / (Math.PI * h.vSuc)) * 1000);
+  D.Dd = h.delD > 0 ? +h.delD : nextStd(STD_D, Math.sqrt(4 * D.q / (Math.PI * h.vDel)) * 1000);
+  D.vs = D.q / area(D.Ds / 1000); D.vd = D.q / area(D.Dd / 1000);
+  D.Hs = h.dcFSL - h.sumpMDDL;
+  D.negSuction = h.pumpType === 'HSC' && h.pumpCL > h.sumpMDDL;
+  D.suctionLift = h.pumpCL - h.sumpMDDL;
+  if (D.negSuction && D.suctionLift > 4.5) D.warn.push(`Suction lift ${D.suctionLift.toFixed(2)} m exceeds about 4.5 m. Check NPSH or lower the pump floor.`);
+  // pressure main candidates
+  const mat = S.pm.mat;
+  const list = mat === 'DI' ? SOR.di.map(r => r[0]) : STD_D.filter(d => d >= 150);
+  D.Dv = Math.sqrt(4 * D.Qp / (Math.PI * h.vPM)) * 1000;
+  const iSel = Math.max(0, list.findIndex(d => d >= D.Dv));
+  const crf = (i => (i * Math.pow(1 + i, h.life)) / (Math.pow(1 + i, h.life) - 1))(h.interest / 100);
+  const hph = (h.Ks * D.vs * D.vs + h.Kd * D.vd * D.vd) / (2 * G) + h.hMisc;
+  const evalD = Dmm => {
+    const Dm = Dmm / 1000, v = D.Qp / area(Dm), hf = hfHW(h.pmLen, D.Qp, h.C, Dm) * (1 + h.pmMinor / 100) + v * v / (2 * G);
+    const TDH = D.Hs + hf + hph; const kW = G * D.Qp * TDH / (h.effP * h.effM);
+    const pr = pipeRate(S, Dmm, TDH * 1.5, mat); const cap = pr.total * h.pmLen;
+    const energy = kW * h.hours * h.days * h.tariff;
+    return { Dmm, v, hf, TDH, kW, cap, energy, annual: cap * crf + energy, t: pr.t };
+  };
+  D.cands = [];
+  for (let k = Math.max(0, iSel - 1); k <= Math.min(list.length - 1, iSel + 2); k++) D.cands.push(evalD(list[k]));
+  D.econ = D.cands.reduce((a, b) => b.annual < a.annual ? b : a, D.cands[0]);
+  D.Dpm = S.pm.Dover > 0 ? +S.pm.Dover : list[iSel];
+  const ev = evalD(D.Dpm);
+  Object.assign(D, { vpm: ev.v, hfpm: ev.hf, TDH: ev.TDH, hph, crf });
+  D.Pshaft = G * D.q * D.TDH / h.effP;
+  D.motorReq = D.Pshaft * (1 + h.margin / 100);
+  D.motorKW = h.motorOver > 0 ? +h.motorOver : nextStd(MOTOR_KW, D.motorReq);
+  D.motorHP = D.motorKW / 0.746;
+  D.Imotor = D.motorKW * 1000 / (Math.sqrt(3) * 415 * h.pf * h.effM);
+  D.kWin = h.nWork * D.motorKW / h.effM;
+  D.kvaReq = D.kWin / 0.95 * 1.25;
+  const TFK = [100, 160, 200, 250, 315, 400, 500, 630, 1000, 1250, 1600, 2000];
+  D.kva = S.tf.kvaOver > 0 ? +S.tf.kvaOver : nextStd(TFK, D.kvaReq);
+  if (D.kvaReq > 2000) D.warn.push('Load exceeds 2000 kVA. A 33/11 kV substation by quotation is needed.');
+  D.Itotal = h.nWork * D.Imotor; D.Iinc = D.Itotal * 1.25;
+  D.kvar = Math.ceil(D.kWin * (Math.tan(Math.acos(h.pf)) - Math.tan(Math.acos(S.ph.pfTarget))) / 5) * 5;
+  // surge & pipe class
+  const Dm = D.Dpm / 1000;
+  D.tpm = pipeRate(S, D.Dpm, D.TDH * 1.5, mat).t;
+  const E = mat === 'DI' ? 1.7e11 : 2.1e11, tt = (D.tpm || 8) / 1000;
+  D.a = 1425 / Math.sqrt(1 + (2.07e9 / E) * (Dm / tt));
+  D.dHj = D.a * D.vpm / G;
+  D.surgeFactor = S.pm.zvv ? S.pm.surgeRes / 100 : 1;
+  D.Hd = Math.max(D.TDH + D.dHj * D.surgeFactor, 1.25 * D.TDH);
+  D.bar = D.Hd / 10.2;
+  D.PN = D.bar <= 10 ? 0 : D.bar <= 16 ? 1 : 2; D.PNl = ['PN 10', 'PN 16', 'PN 25'][D.PN];
+  D.ksc = D.bar * 1.5 / 0.981; D.zvvCls = D.ksc <= 10 ? 0 : D.ksc <= 15 ? 1 : D.ksc <= 20 ? 2 : 3; D.zvvClsL = ['10 kg/cm²', '15 kg/cm²', '20 kg/cm²', '25 kg/cm²'][D.zvvCls];
+  if (mat === 'MS') { D.treq = 9810 * D.Hd * Dm / (2 * S.pm.fy * 0.5e6 * 0.9) * 1000 + 1.0; }
+  if (D.vpm > 2.5) D.warn.push(`Velocity in pressure main ${D.vpm.toFixed(2)} m/s is high. Consider the next larger diameter.`);
+  if (D.vpm < 0.6) D.warn.push(`Velocity in pressure main ${D.vpm.toFixed(2)} m/s is low. Silting and air pockets are likely.`);
+  // valves
+  D.avD = D.Dpm <= 400 ? 80 : D.Dpm <= 700 ? 100 : D.Dpm <= 1000 ? 150 : 200;
+  D.nAV = S.pm.nAV > 0 ? +S.pm.nAV : Math.ceil(h.pmLen / S.pm.avSpacing) + 1;
+  D.scD = Math.min(300, nextStd(STD_D, D.Dpm / 3));
+  D.nSc = S.pm.nScour > 0 ? +S.pm.nScour : Math.max(1, Math.ceil(h.pmLen / 1000));
+  D.nAnchor = S.pm.nAnchor > 0 ? +S.pm.nAnchor : Math.ceil(h.pmLen / 250) + 2;
+  // sump
+  const sm = S.sump;
+  D.Db = 1.5 * D.Ds / 1000; const Vb = D.q / area(D.Db); D.Fr = Vb / Math.sqrt(G * D.Db);
+  D.subm = D.Db * (1 + 2.3 * D.Fr); D.clear = 0.4 * D.Db;
+  D.sumpFloor = h.sumpMDDL - D.subm - D.clear;
+  D.sumpTop = Math.max(h.sumpFSL + 0.6, h.GL + 0.3);
+  D.sumpVol = D.Qp * sm.det * 60;
+  D.hw = Math.max(0.3, h.sumpFSL - h.sumpMDDL);
+  if (sm.shape === 'circ') { D.sumpDia = sm.L > 0 ? +sm.L : Math.max(Math.ceil(Math.sqrt(4 * D.sumpVol / (Math.PI * D.hw)) * 2) / 2, D.nTot * 3 * D.Db + 1.5); }
+  else {
+    D.sumpL = sm.L > 0 ? +sm.L : Math.ceil((D.nTot * Math.max(3 * D.Db, 1.5) + 1.0) * 2) / 2;
+    D.sumpB = sm.B > 0 ? +sm.B : Math.ceil(Math.max(D.sumpVol / (D.sumpL * D.hw), 5 * D.Db, 3.0) * 2) / 2;
+  }
+  D.sumpH = D.sumpTop - D.sumpFloor;
+  // intake / gravity main
+  D.Dg = S.intake.gD > 0 ? +S.intake.gD : nextStd(STD_D, Math.sqrt(4 * D.Qp / (Math.PI * S.intake.vG)) * 1000);
+  D.vg = D.Qp / area(D.Dg / 1000);
+  D.hfg = hfHW(S.intake.gL, D.Qp, 110, D.Dg / 1000) + 1.5 * D.vg * D.vg / (2 * G);
+  if (S.intake.inc && h.srcLWL - D.hfg < h.sumpMDDL) D.warn.push(`Source LWL minus gravity main loss (${(h.srcLWL - D.hfg).toFixed(2)}) is below sump MDDL ${h.sumpMDDL}. Enlarge the gravity main or lower the MDDL.`);
+  // delivery cistern
+  const dc = S.dc;
+  D.dcB = dc.B > 0 ? +dc.B : Math.ceil(Math.max(2 * Dm + 0.6, 1.5) * 10) / 10;
+  D.dcHw = Dm + 0.6;
+  D.dcL = dc.L > 0 ? +dc.L : Math.ceil(Math.max(3 * Dm + 1, D.Qp * dc.det / (D.dcB * D.dcHw)) * 10) / 10;
+  D.dcH = D.dcHw + 0.5 + 0.3;
+  // canal
+  const c = S.canal;
+  D.canal = canalSection(D.Qp * c.qFrac, c.n, 1 / c.slope, c.z, c.ratio, c.bMin);
+  D.dist = (c.dist || []).map(r => { const Q = D.Qp * (r.acres / S.proj.ayacut); return Object.assign({ name: r.name, len: r.len, acres: r.acres, Q }, canalSection(Q, c.n, 1 / c.slope, c.z, c.ratio, 0.3)); });
+  // building
+  const b = S.bldg;
+  D.bay = b.bay > 0 ? +b.bay : Math.ceil((2.6 + 0.018 * D.motorKW) * 10) / 10;
+  D.phL = b.L > 0 ? +b.L : Math.ceil((D.nTot * D.bay + 4.0) * 2) / 2;
+  D.phW = b.W > 0 ? +b.W : Math.ceil((6 + 0.008 * D.motorKW) * 2) / 2;
+  D.phH = b.H > 0 ? +b.H : (D.nTot > 2 || D.motorKW >= 75 ? 7.0 : 5.5);
+  D.craneT = Math.max(1, Math.ceil(D.motorKW * 0.012 * 1.5 * 2) / 2);
+  D.manifoldL = D.nTot > 1 ? (D.nTot - 1) * D.bay + 3 : 0;
+  return D;
+}
+
+/* pipe rate per metre for pressure / gravity mains */
+function pipeRate(S, Dmm, Hd, mat) {
+  if (mat === 'DI') {
+    const row = SOR.di.find(r => r[0] === Dmm) || SOR.di[SOR.di.length - 1];
+    const cls = S.pm.diCls === 'K9' || (S.pm.diCls === 'auto' && Hd > 100) ? 'K9' : 'K7';
+    const base = cls === 'K9' || !row[1] ? row[2] : row[1];
+    const tot = base * (1 + S.tax.conv / 100) * (1 + S.pm.diLay / 100) * (1 + CPOH);
+    return { mat: 'DI', cls, base, total: tot, lay: 0, t: Dmm <= 300 ? 6.4 : Dmm <= 600 ? 8.1 : 10.5 };
+  }
+  if (Dmm >= 500) {
+    const Dm = Dmm / 1000; const treq = 9810 * Hd * Dm / (2 * S.pm.fy * 0.5e6 * 0.9) * 1000 + 1.0;
+    const rows = SOR.ms.filter(r => r[0] === Dmm); const rowsL = SOR.mslay.filter(r => r[0] === Dmm);
+    let row = rows.find(r => r[1] >= Math.max(treq, S.pm.tOver || 0)) || rows[rows.length - 1];
+    if (S.pm.tOver > 0) row = rows.find(r => r[1] >= S.pm.tOver) || row;
+    const lay = (rowsL.find(r => r[1] === row[1]) || rowsL[0] || [0, 0, 0])[2];
+    return { mat: 'MS', base: row[2], lay, total: row[2] + lay, t: row[1], table: true };
+  }
+  // small MS: fabricated from plate, priced by weight
+  const t = Dmm <= 300 ? 6 : 8; const w = Math.PI * (Dmm + t) / 1000 * t / 1000 * 7850 * 1.03;
+  const rk = msKgRate(S).rate;
+  return { mat: 'MS', base: w * rk, lay: 0, total: w * rk, t, kg: w, table: false };
+}
+function msKgRate(S) {
+  const m = S.ms, plate = m.plate / 1000;
+  const lines = [
+    ['MS plate incl. 10% wastage (SoR 2026-27 Part-IV note, MS plate Rs ' + m.plate + '/MT)', 1.10, 'kg', plate],
+    ['Fabrication charges', 1, 'kg', m.fab],
+    ['Erection, alignment & welding incl. hire of welding generator', 1, 'kg', m.erect],
+    ['Bolts, nuts, rubber packing and two-coat painting (allowance)', 1, 'kg', m.misc]
+  ];
+  const sub = lines.reduce((a, l) => a + l[1] * l[3], 0); const rate = r2(sub * (1 + CPOH));
+  return { lines, sub, rate };
+}
+
+/* ===== Quantities, items, data sheets ===== */
+const SEC = { CIV: 'Civil works', EM: 'Electro-mechanical works', HM: 'Hydro-mechanical works' };
+const SEIG = { conc: { ca: 0.8, sand: 0.225, msand: 0.225 }, sand: { sand: 1.0 }, masonry: { stone: 1.1, sand: 0.17, msand: 0.17 }, murum: { murum: 1.0 }, agg: { ca: 1.0 } };
+
+function buildEstimate(S) {
+  const D = design(S), h = S.hyd;
+  const items = [], data = {}, quotes = [];
+  const seigLines = [];
+  const M = (desc, no, l, b, d, qty) => ({ desc, no, l, b, d, qty: qty != null ? qty : r3((no || 1) * (l == null ? 1 : l) * (b == null ? 1 : b) * (d == null ? 1 : d)) });
+  // add SoR item
+  function sor(sec, grp, code, meas, o = {}) {
+    const x = LIB[code]; if (!x) { D.warn.push('Item ' + code + ' not found in SoR data.'); return; }
+    const qty = r3(meas.reduce((a, m) => a + m.qty, 0)); if (!(qty > 0)) return;
+    const rate = o.rate != null ? o.rate : x.r;
+    const it = { sec, grp, code, desc: o.desc || x.d, unit: o.unit || x.u, rate: r2(rate), meas, qty, src: o.src || x.src, data: o.data, seig: o.seig };
+    it.amt = r2(it.qty * it.rate); items.push(it); return it;
+  }
+  // add item priced from a data sheet (PH tables / derived)
+  function dat(sec, grp, key, title, unit, meas, lines, o = {}) {
+    const qty = r3(meas.reduce((a, m) => a + m.qty, 0)); if (!(qty > 0)) return;
+    if (!data[key]) {
+      const sub = lines.reduce((a, l) => a + (l[4] != null ? l[4] : l[1] * l[3]), 0);
+      const cp = o.noCP ? 0 : sub * CPOH;
+      data[key] = { key, title, unit, lines, sub: r2(sub), cp: r2(cp), rate: r2(sub + cp), note: o.note };
+    }
+    const it = { sec, grp, code: 'Data ' + key, desc: o.desc || title, unit, rate: data[key].rate, meas, qty, src: o.src || 'Observed data (SoR 2026-27 Part-IV rates)', data: key };
+    it.amt = r2(qty * it.rate); items.push(it); return it;
+  }
+  // quotation item (non-SSR)
+  function quo(sec, grp, key, desc, unit, qty, measDesc) {
+    qty = r3(qty); if (!(qty > 0)) return;
+    const st = (S.quotes.items[key] = S.quotes.items[key] || { rates: [] });
+    const d = st.desc || desc;
+    const rates = (st.rates || []).map(Number);
+    const valid = rates.map((r, i) => ({ r, i })).filter(o => o.r > 0 && S.quotes.agencies[o.i] && S.quotes.agencies[o.i].name);
+    const low = valid.length ? valid.reduce((a, b) => b.r < a.r ? b : a) : null;
+    const base = low ? low.r : 0;
+    const rate = r2(base * (S.tax.cpohQ ? 1 + CPOH : 1));
+    const it = { sec, grp, code: 'Quotation', desc: d, unit, rate, base, qty, meas: [M(measDesc || d, null, null, null, null, qty)], src: low ? 'Lowest quotation: ' + S.quotes.agencies[low.i].name : 'Not in SSR. Rates awaited', q: key, low: low ? low.i : -1, nq: valid.length };
+    it.amt = r2(qty * rate); items.push(it); quotes.push(it); return it;
+  }
+  // excavation split by strata
+  function excav(sec, grp, label, vol, pct, isCanal) {
+    const codes = isCanal ? ['IRR-CAW-1-1', 'IRR-CAW-1-4', 'IRR-CAW-1-6'] : ['IRR-CCDW-1-2', 'IRR-CCDW-1-4', 'IRR-CCDW-1-5'];
+    const names = ['soil', 'ordinary rock', 'hard rock'];
+    [pct.soil, pct.or, pct.hr].forEach((p, i) => { if (p > 0) sor(sec, grp, codes[i], [M(`${label} — ${names[i]} @ ${p}%`, null, null, null, null, vol * p / 100)]); });
+  }
+  const PCC = 'IRR-CCDW-2-5', RCCF = 'IRR-CCDW-2-7', RCCW = 'IRR-CCDW-2-8', SLAB = 'IRR-CCDW-2-27', COLB = 'IRR-CCDW-2-28', M15F = 'IRR-CCDW-2-3', STEEL = 'IRR-CCDW-2-1';
+  const kgRate = msKgRate(S);
+  const msData = () => { if (!data['MS-1']) data['MS-1'] = { key: 'MS-1', title: 'Manufacture, supply, delivery and erection of MS specials (pipes, bends, tapers, tees, bellmouths, manifold, flanges) of required size from MS plates conforming to IS 2062, including welding, testing, painting with one coat red oxide and two coats of anti-corrosive bitumen paint, conveyance and all incidental charges', unit: 'kg', lines: kgRate.lines.map(l => [l[0], l[1], l[2], l[3]]), sub: r2(kgRate.sub), cp: r2(kgRate.sub * CPOH), rate: kgRate.rate }; return data['MS-1']; };
+  const msItem = (sec, grp, meas) => { const d = msData(); const qty = r3(meas.reduce((a, m) => a + m.qty, 0)); if (!(qty > 0)) return; const it = { sec, grp, code: 'Data MS-1', desc: d.title, unit: 'kg', rate: d.rate, qty, meas, src: 'Observed data', data: 'MS-1' }; it.amt = r2(qty * it.rate); items.push(it); return it; };
+  const wPipe = (Dmm, t, L) => Math.PI * (Dmm + t) / 1000 * (t / 1000) * L * 7850; // kg
+  const mW = (label, Dmm, t, L, n = 1) => M(`${label}: ${n} × π × ${((Dmm + t) / 1000).toFixed(3)} × ${(t / 1000).toFixed(3)} × ${r2(L)} × 7850`, null, null, null, null, n * wPipe(Dmm, t, L));
+  const tFor = Dmm => Dmm <= 300 ? 6 : Dmm <= 600 ? 8 : Dmm <= 1000 ? 10 : 12;
+  // valve data helper: base from PH table + conveyance + erection + CPOH
+  function valve(sec, grp, key, title, base, n, label, extra = []) {
+    if (!(base > 0) || !(n > 0)) return;
+    const lines = [['Ex-factory cost as per SoR 2026-27 Part-IV (' + title.split('(')[0].trim().slice(0, 60) + ')', 1, 'No', base], ['Conveyance, loading & unloading @ ' + S.tax.conv + '% on basic cost', S.tax.conv / 100, '', base], ['Lowering, fixing, jointing & testing @ ' + S.tax.erect + '%', S.tax.erect / 100, '', base]].concat(extra);
+    return dat(sec, grp, key, title, 'No', [M(label, n)], lines);
+  }
+  const pnI = D.PN;
+
+  /* ---------------- 1. TRANSFORMER YARD ---------------- */
+  if (S.tf.inc) {
+    const g = 'Transformer yard';
+    const tfp = S.tf.make === '8.19.2' ? pickBySize('ELEC-8.19.2', D.kva, /(\d+)\s*KVA/i) : pickBySize('ELEC-8.19.1', D.kva, /(\d+)\s*KVA/i);
+    const tf = tfp || pickBySize('ELEC-8.19.1', D.kva, /(\d+)\s*KVA/i);
+    if (tf) sor('EM', g, tf.code, [M(`${tf.size} kVA, 11 kV/433 V, Dyn11, ONAN distribution transformer`, 1)], { desc: `Supply and transportation of ${tf.size} KVA, 11 kV / 433 V, 3 phase, Dyn11, ONAN, copper wound outdoor distribution transformer with initial filling of oil (IS 1180, IS 335), with all test reports — ` + LIB[tf.code].d.slice(0, 160) });
+    sor('EM', g, 'ELEC-8.19.9', [M('Plinth for transformer', 1)]);
+    if (S.tf.erect) sor('EM', g, 'ELEC-8.18.6(' + (D.kva <= 315 ? 'a' : 'b') + ')', [M('Erection of transformer on plinth (rate of ELEC-8.18.6 adopted)', 1)]);
+    if (S.tf.dp) sor('EM', g, 'ELEC-8.19.6', [M('DP structure with 400 A AB switch, HG fuse set, LAs, insulators & earthings (as per CEIG norms)', 1)]);
+    else {
+      sor('EM', g, S.tf.ab === '200' ? 'ELEC-8.20.5' : 'ELEC-8.20.6', [M('11 kV gang operated AB switch', 1)]);
+      sor('EM', g, 'ELEC-8.20.7', [M('11 kV HG fuse set', 1)]);
+      sor('EM', g, 'ELEC-8.20.1', [M('11 kV lightning arrestor set', S.tf.la)]);
+      sor('EM', g, 'ELEC-8.20.3(b)', [M('11 kV pin insulators', 6)]);
+    }
+    sor('EM', g, 'ELEC-8.19.11', [M('Transformer neutral (2), body (2) and LA earthing', S.tf.earth)]);
+    const runs = Math.max(1, Math.ceil(D.Iinc / 450 / 1.0));
+    const cab = pickBySize('ELEC-4.1.1', 0, /(\d+)\s*Sqmm 3\.5/i, t => /3\.5/.test(t));
+    const need = D.Iinc / runs; const sz = (AL_AMP.find(a => a[1] * 0.8 >= need) || AL_AMP[AL_AMP.length - 1])[0];
+    const cc = pickBySize('ELEC-4.1.1', sz, /(\d+)\s*Sqmm 3\.5/i, t => /3\.5/.test(t));
+    D.tfCable = { runs, size: cc ? cc.size : sz, need };
+    if (cc) sor('EM', g, cc.code, [M(`Transformer LV to main LT panel, ${runs} run(s) × ${S.tf.cableLen} m`, runs, S.tf.cableLen)]);
+    const lug = pickBySize('ELEC-4.4.2', D.tfCable.size, /(\d+)\s*Sq\.mm/i);
+    if (lug) sor('EM', g, lug.code, [M('Aluminium lugs, 4 per end × 2 ends per run', runs * 8)]);
+    if (S.tf.ctpt) sor('EM', g, 'ELEC-8.19.10', [M('CT-PT plinth for HT metering', 1)]);
+    if (S.tf.fence > 0) quo('CIV', g, 'tf_fence', 'Providing chain link fencing with 50x50 mm GI chain link mesh 10 SWG on MS angle posts 50x50x6 mm at 2.5 m c/c set in CC M15 blocks, 2.1 m high with gate, around transformer yard, including painting', 'Rm', S.tf.fence);
+    if (S.tf.gravel > 0) sor('CIV', g, 'IRR-CAW-5-2', [M('Sand cushion below gravel in yard (75 mm)', 1, S.tf.gravel, 1, 0.075)], { seig: SEIG.sand });
+    if (S.tf.gravel > 0) quo('CIV', g, 'tf_gravel', 'Supply and spreading of 40 mm and above size hard broken stone metal 100 mm thick in transformer yard as per CEA safety regulations', 'Cum', S.tf.gravel * 0.1);
+  }
+
+  /* ---------------- 2. PUMP HOUSE: PUMPS, MOTORS, PANELS ---------------- */
+  if (S.ph.inc) {
+    const g = 'Pumps & motors', g2 = 'Pump house electricals';
+    const ptype = { HSC: 'horizontal split casing (HSC) centrifugal', VT: 'vertical turbine (VT)', SUB: 'vertical submersible' }[h.pumpType];
+    quo('EM', g, 'pumpset', `Design, manufacture, supply, erection, testing and commissioning of ${ptype} pump set of ${(D.q * 1000).toFixed(1)} lps discharge against total head of ${D.TDH.toFixed(1)} m, coupled to ${D.motorKW} kW (${D.motorHP.toFixed(0)} HP) 415 V, 3 phase, 1450 rpm squirrel cage induction motor (IE3, IS 12615) on common MS base frame with flexible coupling, coupling guard, foundation bolts, pressure & vacuum gauges, including 1 year O&M (pump to IS 9137 / IS 5120)`, 'No', D.nTot);
+    if (D.motorKW <= 26) sor('EM', g2, (D.motorHP <= 15 ? 'ELEC-5.5.2(a)' : D.motorHP <= 25 ? 'ELEC-5.5.2(b)' : 'ELEC-5.5.2(c)'), [M('Star-delta starter, one per motor', D.nTot)]);
+    else quo('EM', g2, 'starter', `Supply, erection and commissioning of floor mounted fully automatic ${S.ph.starter === 'soft' ? 'soft starter' : 'star-delta'} starter panel in 14 SWG CRCA sheet steel cubicle for ${D.motorKW} kW (${D.motorHP.toFixed(0)} HP) motor with ${D.Imotor > 100 ? 'MCCB' : 'MCB'}, contactors, overload & single phasing relay, timer, ammeter, voltmeter with selector switches, indicating lamps and internal wiring`, 'No', D.nTot);
+    quo('EM', g2, 'ltpanel', `Supply, erection and commissioning of main LT panel board in 14 SWG CRCA sheet steel cubicle, floor mounted, with ${Math.ceil(D.Iinc / 100) * 100} A aluminium busbars, incomer, ${D.nTot} outgoing feeders, capacitor feeder, auxiliary feeder, earthing busbar and internal wiring (breakers measured separately)`, 'No', 1);
+    if (D.Iinc <= 630) { const mc = pickBySize('ELEC-2.8.1', D.Iinc, /(\d+)A[^\d]*3 Pole/i, t => /3 Pole/.test(t)); if (mc) sor('EM', g2, mc.code, [M('Incomer MCCB in main LT panel', 1)]); }
+    else { const ac = pickBySize('ELEC-2.11.1', D.Iinc, /(\d+)A 3 Pole/i, t => /3 Pole/.test(t)); if (ac) sor('EM', g2, ac.code, [M('Incomer ACB in main LT panel', 1)]); }
+    const mo = pickBySize('ELEC-2.8.1', D.Imotor * 1.5, /(\d+)A[^\d]*3 Pole/i, t => /3 Pole/.test(t)); if (mo) sor('EM', g2, mo.code, [M('Outgoing MCCB per motor feeder', D.nTot)]);
+    sor('EM', g2, 'ELEC-8.17.5(c)', [M('Multifunction meter on incomer', 1)]);
+    sor('EM', g2, 'ELEC-8.17.1(a)', [M('Digital voltmeter, incomer + each motor', 1 + D.nTot)]);
+    sor('EM', g2, 'ELEC-8.17.2(a)', [M('Digital ammeter, incomer + each motor', 1 + D.nTot)]);
+    sor('EM', g2, 'ELEC-8.17.4', [M('Digital PF meter', 1)]);
+    sor('EM', g2, 'ELEC-8.17.7', [M('LT CTs, 3 per feeder', 3 * (1 + D.nTot))]);
+    sor('EM', g2, 'ELEC-8.17.6(b)', [M('LED indication lamps, 3 per feeder', 3 * (1 + D.nTot))]);
+    sor('EM', g2, 'ELEC-8.17.6(a)', [M('Selector switches for voltmeter / ammeter', 2 * (1 + D.nTot))]);
+    if (D.kvar > 0) {
+      sor('EM', g2, 'ELEC-8.17.12(d)', [M(`Capacitor bank to raise PF from ${h.pf} to ${S.ph.pfTarget}: kVAR = kW × (tanφ1 − tanφ2)`, null, null, null, null, D.kvar)]);
+      sor('EM', g2, 'ELEC-8.17.9(a)', [M('APFC relay, 8 stage', 1)]);
+      const step = D.kvar / Math.min(8, Math.max(2, Math.round(D.kvar / 25))); const cd = pickBySize('ELEC-8.17.10', step, /([\d.]+)\s*KVAR/i);
+      if (cd) sor('EM', g2, cd.code, [M(`Capacitor duty contactors, ${Math.round(D.kvar / step)} steps`, Math.round(D.kvar / step))]);
+    }
+    const runsM = S.ph.starter === 'soft' || D.motorKW <= 7.5 ? 1 : 2;
+    const szM = (AL_AMP.find(a => a[1] * 0.8 >= D.Imotor / (runsM === 2 ? 1.732 : 1)) || AL_AMP[AL_AMP.length - 1])[0];
+    const cm = pickBySize('ELEC-4.1.1', szM, /(\d+)\s*Sqmm 3\.5/i, t => /3\.5/.test(t));
+    D.motorCable = { size: cm ? cm.size : szM, runs: runsM };
+    if (cm) sor('EM', g2, cm.code, [M(`Panel to motor, ${runsM} run(s) per motor${runsM === 2 ? ' (star-delta)' : ''} × ${S.ph.cableLen} m`, D.nTot * runsM, S.ph.cableLen)]);
+    const lg = pickBySize('ELEC-4.4.2', D.motorCable.size, /(\d+)\s*Sq\.mm/i); if (lg) sor('EM', g2, lg.code, [M('Lugs for motor cables', D.nTot * runsM * 8)]);
+    sor('EM', g2, 'ELEC-4.10.2(c)', [M('GI ladder cable tray 600 mm along pump house', 1, D.phL + D.phW)]);
+    sor('EM', g2, 'ELEC-8.19.7', [M('GI pipe earthing: 2 per motor + 2 for panels', 2 * D.nTot + 2)]);
+    sor('EM', g2, 'ELEC-10.3.6', [M('GI strip 50 × 6 mm for earth connections @ 2.36 kg/m', null, null, null, null, r2((2 * (D.phL + D.phW) + 10 * D.nTot) * 2.36))], { desc: 'Supply of G.I. strip 50 x 6 mm for earth bus / earth continuity, including fixing with clamps — ' + LIB['ELEC-10.3.6'].d });
+    sor('EM', g2, 'ELEC-3.5.4(b)', [M('LED flood lights 90 W, pump house and yard', S.ph.floods)]);
+    if (D.negSuction || S.ph.vacuum === 'yes') quo('EM', g, 'vacuum', 'Supply, erection and commissioning of vacuum priming system with water ring vacuum pump set coupled to 5 HP motor, DOL starter, vacuum gauge, piping and valves to each pump, complete', 'Set', 1);
+    if (S.ph.crane !== 'no' && (S.ph.crane === 'yes' || D.motorKW >= 30)) quo('EM', g, 'crane', `Supply and erection of hand operated overhead travelling crane of ${D.craneT} tonne capacity with chain pulley block, cross travel trolley and ISMB girder of ${D.phW} m span over pump house, load tested`, 'No', 1);
+  }
+
+  /* ---------------- 3. SUCTION & DELIVERY PIPING (HM) ---------------- */
+  if (S.pipe.inc) {
+    const g = 'Suction & delivery piping';
+    const ts = tFor(D.Ds), td = tFor(D.Dd), tm = tFor(D.Dpm);
+    const meas = [mW(`Suction pipe ${D.Ds} mm, ${S.pipe.sucL} m per pump`, D.Ds, ts, S.pipe.sucL, D.nTot),
+      M(`Bellmouth ${(D.Db * 1000).toFixed(0)} mm and eccentric taper per pump (≈ 1.5 m equivalent)`, null, null, null, null, D.nTot * wPipe(D.Db * 1000, ts, 1.5)),
+      mW(`Delivery pipe ${D.Dd} mm, ${S.pipe.delL} m per pump`, D.Dd, td, S.pipe.delL, D.nTot),
+      M(`90° bends, ${S.pipe.bends} per pump (π/2 × 1.5D each)`, null, null, null, null, D.nTot * S.pipe.bends * wPipe(D.Dd, td, Math.PI / 2 * 1.5 * D.Dd / 1000)),
+      M('Concentric taper delivery to pump flange, 1 per pump (1 m equivalent)', null, null, null, null, D.nTot * wPipe(D.Dd, td, 1.0))];
+    if (D.manifoldL > 0) meas.push(mW(`Delivery manifold / header ${D.Dpm} mm`, D.Dpm, tm, D.manifoldL), M(`Tees on manifold, ${D.nTot} nos (1.5 × D equivalent)`, null, null, null, null, D.nTot * wPipe(D.Dd, td, 1.5 * D.Dd / 1000)));
+    const fl = d => { const k = pickKey(PH.flange, d); const od = d / 1000 + 0.15; return Math.PI / 4 * (od * od - (d / 1000) * (d / 1000)) * (d <= 300 ? 0.016 : d <= 600 ? 0.020 : 0.025) * 7850; };
+    meas.push(M(`Flanges: ${D.nTot * 4} nos on suction/delivery (IS 6392)`, null, null, null, null, D.nTot * 2 * (fl(D.Ds) + fl(D.Dd))));
+    msItem('HM', g, meas);
+    const nrv = PH.diNRV[pickKey(PH.diNRV, D.Dd)];
+    if (D.Dd <= 800 && nrv) valve('HM', g, 'V-NRV', `Manufacture, supply and delivery of DI D/F swing check (non-return / reflux) valve ${pickKey(PH.diNRV, D.Dd)} mm, ${D.PNl}, IS 5312, epoxy coated, including conveyance, lowering, fixing, jointing and testing`, nrv[Math.min(pnI, 2)] || nrv[1], D.nTot, 'NRV on delivery of each pump');
+    else quo('HM', g, 'nrv_big', `Supply and erection of dual plate / multi-door non-return valve ${D.Dd} mm ${D.PNl}`, 'No', D.nTot);
+    if (D.Dd <= 600) { const gv = PH.diGV[pickKey(PH.diGV, D.Dd)]; valve('HM', g, 'V-SV' + pickKey(PH.diGV, D.Dd), `Manufacture, supply and delivery of DI D/F resilient seated sluice (gate) valve ${pickKey(PH.diGV, D.Dd)} mm ${D.PNl}, IS 14846, with hand wheel${D.Dd >= 450 ? ', by-pass and gear' : ''}, including conveyance, lowering, fixing, jointing and testing`, gv[pnI] || gv[1], D.nTot, 'Isolating sluice valve on delivery of each pump'); }
+    else { const bf = PH.diBFV[pickKey(PH.diBFV, D.Dd)]; valve('HM', g, 'V-BF' + pickKey(PH.diBFV, D.Dd), `Manufacture, supply and delivery of DI D/F double eccentric butterfly valve ${pickKey(PH.diBFV, D.Dd)} mm ${D.PNl}, IS 13095 / AWWA C504, gear operated, including conveyance, fixing and testing`, bf[pnI] || bf[1], D.nTot, 'Isolating butterfly valve on delivery of each pump'); }
+    if (S.pipe.dj) { const dj = D.Dd >= 350 ? PH.djMS[pickKey(PH.djMS, D.Dd)] : PH.djCI[pickKey(PH.djCI, D.Dd)]; valve('HM', g, 'V-DJ', `Manufacture, supply and delivery of ${D.Dd >= 350 ? 'MS' : 'CI'} dismantling joint ${D.Dd} mm, both ends flanged, including conveyance, fixing and testing`, dj, D.nTot, 'Dismantling joint, one per pump'); }
+  }
+
+  /* ---------------- 4. SUMP WELL, INTAKE ---------------- */
+  const pct = s => ({ soil: s.soil, or: s.or, hr: s.hr });
+  function boxStructure(sec, g, label, Lin, Bin, H, tw, traft, belowGL, o = {}) {
+    // rectangular open RCC box: excavation, PCC, raft, walls, steel, plaster
+    const Lo = Lin + 2 * tw, Bo = Bin + 2 * tw, w = o.work != null ? o.work : 0.6;
+    const ex = (Lo + 2 * w) * (Bo + 2 * w) * Math.max(0, belowGL + traft + 0.1);
+    excav(sec, g, `${label}: (${r2(Lo + 2 * w)} × ${r2(Bo + 2 * w)}) × ${r2(belowGL + traft + 0.1)} m`, ex, o.pct || pct(S.sump));
+    sor(sec, g, PCC, [M(`${label}: PCC levelling course`, 1, Lo + 0.3, Bo + 0.3, 0.1)], { seig: SEIG.conc });
+    const raftV = Lo * Bo * traft, wallV = 2 * (Lin + Bin + 2 * tw) * tw * H; let slabV = 0;
+    const rf = sor(sec, g, RCCF, [M(`${label}: RCC base raft`, 1, Lo, Bo, traft)], { seig: SEIG.conc });
+    const wl = sor(sec, g, RCCW, [M(`${label}: RCC walls (centre-line perimeter 2 × (L+B+2t))`, 1, 2 * (Lin + Bin + 2 * tw), tw, H)], { seig: SEIG.conc });
+    if (o.slab) { slabV = Lo * Bo * 0.15; sor(sec, g, SLAB, [M(`${label}: RCC cover slab`, 1, Lo, Bo, 0.15)], { seig: SEIG.conc }); }
+    sor(sec, g, STEEL, [M(`${label}: steel @ ${S.sump.steel} kg/cum on ${r2(raftV + wallV + slabV)} cum`, null, null, null, null, (raftV + wallV + slabV) * S.sump.steel)]);
+    if (o.plaster) sor(sec, g, 'IRR-CCDW-4-9', [M(`${label}: inside plaster CM 1:3, 20 mm`, 1, 2 * (Lin + Bin), H)]);
+  }
+  function wellStructure(sec, g, label, Din, H, tw, traft, belowGL, s) {
+    const Do = Din + 2 * tw;
+    excav(sec, g, `${label}: π/4 × ${r2(Do + 1.2)}² × ${r2(belowGL + traft + 0.1)}`, area(Do + 1.2) * (belowGL + traft + 0.1), s);
+    sor(sec, g, PCC, [M(`${label}: PCC levelling, π/4 × ${r2(Do + 0.3)}² × 0.10`, null, null, null, null, area(Do + 0.3) * 0.1)], { seig: SEIG.conc });
+    const rv = area(Do) * traft, wv = Math.PI * (Din + tw) * tw * H;
+    sor(sec, g, RCCF, [M(`${label}: RCC base raft, π/4 × ${r2(Do)}² × ${traft}`, null, null, null, null, rv)], { seig: SEIG.conc });
+    sor(sec, g, 'IRR-CCDW-2-14', [M(`${label}: RCC steining, π × ${r2(Din + tw)} × ${tw} × ${r2(H)}`, null, null, null, null, wv)], { seig: SEIG.conc });
+    sor(sec, g, STEEL, [M(`${label}: steel @ ${S.sump.steel} kg/cum on ${r2(rv + wv)} cum`, null, null, null, null, (rv + wv) * S.sump.steel)]);
+  }
+  if (S.sump.inc) {
+    const g = 'Sump well', sm = S.sump, below = h.GL - D.sumpFloor;
+    if (sm.shape === 'circ') wellStructure('CIV', g, 'Sump well', D.sumpDia, D.sumpH, sm.wall, sm.raft, below, pct(sm));
+    else boxStructure('CIV', g, 'Sump well', D.sumpL, D.sumpB, D.sumpH, sm.wall, sm.raft, below, { plaster: true });
+    msItem('HM', 'Sump well', [M(`Trash rack / screen of MS flats 50×10 @ 75 mm c/c with frame (${sm.screenA} m² @ 65 kg/m²)`, null, null, null, null, sm.screenA * 65), M('MS ladder rungs 20 mm @ 300 c/c to sump depth', null, null, null, null, Math.ceil(D.sumpH / 0.3) * 0.5 * 2.47 * 1.1)]);
+  }
+  if (S.intake.inc) {
+    const g = 'Intake well & gravity main', it = S.intake;
+    const H = D.sumpTop - D.sumpFloor; wellStructure('CIV', g, 'Intake well', it.dia, H, it.wall, 0.45, h.GL - D.sumpFloor, pct(S.sump));
+    const pr = pipeRate(S, D.Dg, 20, it.gMat);
+    const Wt = D.Dg / 1000 + 0.6 + 0.2, dep = D.Dg / 1000 + it.cover + 0.15;
+    excav('CIV', g, `Gravity main trench ${r2(Wt)} × ${r2(dep)} × ${it.gL} m`, Wt * dep * it.gL, pct(S.pm));
+    sor('CIV', g, 'IRR-CAW-5-2', [M('Sand bedding below gravity main', 1, it.gL, Wt, 0.15)], { seig: SEIG.sand });
+    pipeItem('HM', g, D.Dg, it.gL, pr, 'Gravity main from intake well to sump');
+    msItem('HM', g, [M(`Intake screen / trash rack (${it.screenA} m² @ 65 kg/m²)`, null, null, null, null, it.screenA * 65)]);
+    if (D.Dg <= 600) { const gv = PH.diGV[pickKey(PH.diGV, D.Dg)]; valve('HM', g, 'V-GSV', `DI D/F sluice valve ${pickKey(PH.diGV, D.Dg)} mm PN 10 at intake well, including conveyance, fixing and testing`, gv[0], 1, 'Sluice valve on gravity main'); }
+    else quo('HM', g, 'intake_gate', `Supply and erection of MS sluice gate ${D.Dg} mm with rack & pinion hoist at intake well`, 'No', 1);
+  }
+  function pipeItem(sec, g, Dmm, L, pr, label) {
+    if (pr.mat === 'DI') {
+      const row = SOR.di.find(r => r[0] === Dmm) || SOR.di[SOR.di.length - 1];
+      return dat(sec, g, 'DI-' + Dmm + pr.cls, `Supply, lowering, laying and jointing of ${Dmm} mm DI ${pr.cls} socket & spigot pipes (IS 8329) with rubber gaskets, including conveyance and hydraulic testing`, 'Rm', [M(label, 1, L)], [['DI ' + pr.cls + ' pipe, ex-factory (SoR 2026-27 Part-IV, item 21.1)', 1, 'Rm', pr.base], ['Conveyance @ ' + S.tax.conv + '%', S.tax.conv / 100, '', pr.base], ['Lowering, laying, jointing & testing @ ' + S.pm.diLay + '%', S.pm.diLay / 100 * (1 + S.tax.conv / 100), '', pr.base]]);
+    }
+    if (pr.table) {
+      dat(sec, g, 'MSP-' + Dmm + '-' + pr.t, `Manufacture, supply and delivery of ${Dmm} mm dia, ${pr.t} mm thick MS pipes conforming to IS 3589 with 15 mm CM (1:2) inside lining and 30 mm CM (1:3) outside guniting on wire mesh, transportation anywhere in TG (SoR 2026-27 Part-IV, item 14.1)`, 'Rm', [M(label, 1, L)], [['MS pipe ' + Dmm + ' mm × ' + pr.t + ' mm, at site', 1, 'Rm', pr.base]], { noCP: true, src: 'SoR 2026-27 Part-IV 14.1' });
+      dat(sec, g, 'MSL-' + Dmm + '-' + pr.t, `Laying, jointing, site welding and hydrostatic field testing of ${Dmm} mm × ${pr.t} mm MS pipes including jointing materials, conveyance of water and emptying after test (SoR 2026-27 Part-IV, item 14.2)`, 'Rm', [M(label, 1, L)], [['Laying & testing ' + Dmm + ' mm × ' + pr.t + ' mm', 1, 'Rm', pr.lay]], { noCP: true, src: 'SoR 2026-27 Part-IV 14.2' });
+      return;
+    }
+    const t = pr.t; return msItem(sec, g, [mW(`${label} ${Dmm} mm × ${t} mm`, Dmm, t, L)]);
+  }
+
+  /* ---------------- 5. PRESSURE MAIN ---------------- */
+  if (S.pm.inc) {
+    const g = 'Pressure main', p = S.pm, L = h.pmLen, Dm = D.Dpm / 1000;
+    const Wt = Math.max(0.75, Dm + 2 * 0.3 + 0.1), dep = Dm + p.cover + 0.15 + 0.05;
+    D.trench = { W: Wt, dep };
+    excav('CIV', g, `Trench ${r2(Wt)} × ${r2(dep)} × ${L} m`, Wt * dep * L, pct(p));
+    sor('CIV', g, 'IRR-CAW-5-2', [M('Sand bedding 150 mm below pipe', 1, L, Wt, 0.15)], { seig: SEIG.sand });
+    if (p.cns) sor('CIV', g, 'IRR-CCDW-7-2', [M('Murum / CNS filling around pipe to 300 mm above crown, less pipe', null, null, null, null, (Wt * (Dm + 0.3) - area(Dm)) * L)], { seig: SEIG.murum });
+    const av = Math.max(1.2, Dm + 1.0), ah = Dm + 1.0;
+    sor('CIV', g, M15F, [M(`Anchor / thrust blocks at bends, ${D.nAnchor} nos (${r2(av)} × ${r2(av)} × ${r2(ah)} less pipe)`, null, null, null, null, D.nAnchor * (av * av * ah - area(Dm) * av))], { seig: SEIG.conc });
+    const pr = pipeRate(S, D.Dpm, D.Hd, p.mat);
+    pipeItem('HM', g, D.Dpm, L, pr, `Pressure main ${D.Dpm} mm`);
+    // air valves
+    const avk = pickKey(PH.diAV, D.avD);
+    if (p.avType === 'arvb') { const k = pickKey({ 50: 1, 80: 1, 100: 1, 150: 1, 200: 1 }, D.avD); const base = { 50: 45353, 80: 71151, 100: 78454, 150: 160890, 200: 241636 }[k]; valve('HM', g, 'V-AV', `Manufacture and supply of air release – vacuum break – surge alleviation valve ${k} mm ${D.PN ? 'PN 16/25' : 'PN 16'}, DI body, HDPE floats, SS internals, including conveyance, fixing on tee and testing`, base, D.nAV, `Air valves at summits and every ${p.avSpacing} m`); }
+    else valve('HM', g, 'V-AV', `Manufacture, supply and delivery of single chamber DI air valve ${avk} mm ${D.PNl} (IS 14845 / IS 3896 Pt-2 body), SS float, EPDM seals, epoxy coated, including conveyance, fixing on tee and testing`, PH.diAV[avk][pnI], D.nAV, `Air valves at summits and every ${p.avSpacing} m`);
+    const iv = PH.diGV[pickKey(PH.diGV, D.avD)]; valve('HM', g, 'V-AVSV', `DI D/F resilient seated sluice valve ${pickKey(PH.diGV, D.avD)} mm ${D.PNl} below each air valve for isolation, including conveyance, fixing and testing`, iv[pnI], D.nAV, 'Isolating valve below each air valve');
+    const sv = PH.diGV[pickKey(PH.diGV, D.scD)]; valve('HM', g, 'V-SC', `DI D/F resilient seated sluice valve ${pickKey(PH.diGV, D.scD)} mm ${D.PNl} as scour valve at low points, including conveyance, fixing and testing`, sv[pnI], D.nSc, 'Scour valves at valleys / low points');
+    msItem('HM', g, [M(`MS tees for air valves (${D.nAV}) and scour valves (${D.nSc}), 1.5 m equivalent each`, null, null, null, null, (D.nAV + D.nSc) * wPipe(D.Dpm, tFor(D.Dpm), 1.5)), M(`Bends on pressure main, ${D.nAnchor - 2} nos (π/4 × 1.5D each)`, null, null, null, null, Math.max(0, D.nAnchor - 2) * wPipe(D.Dpm, tFor(D.Dpm), Math.PI / 4 * 1.5 * Dm))]);
+    if (p.zvv) {
+      if (D.Dpm <= 300) { const z = PH.zvvCI[pickKey(PH.zvvCI, D.Dpm)]; valve('HM', g, 'V-ZVV', `Manufacture, supply and delivery of zero velocity valve (PSLV) ${pickKey(PH.zvvCI, D.Dpm)} mm, CI body, flanged, test pressure ${D.zvvClsL}, AWWA, including conveyance, erection and testing`, z[D.zvvCls], 1, 'ZVV on pressure main near pump house'); }
+      else { const k = pickKey(PH.zvvMS, D.Dpm), z = PH.zvvMS[k]; valve('HM', g, 'V-ZVV', `Manufacture, supply and delivery of zero velocity valve (PSLV) ${k} mm, MS fabricated body, test pressure ${D.zvvClsL}, AWWA, with flanged ends, including conveyance, erection and testing`, z[D.zvvCls], 1, 'ZVV on pressure main near pump house', [['Extra for flanged ends (SoR 25.2, col. 7)', 1, 'No', z[4]]]); }
+    }
+    if (p.qrda) { const k = D.Dpm >= 500 ? 200 : D.Dpm >= 300 ? 150 : 100; valve('HM', g, 'V-QRDA', `Manufacture, supply and delivery of air cushion valve / quick release damped air valve (QRDA) ${k} mm, test pressure ${D.zvvClsL}, AWWA, including conveyance, erection and testing`, PH.qrda[k][D.zvvCls], 1, 'Air cushion valve downstream of ZVV'); }
+    // valve chambers
+    const ch = [['Air valve chambers', D.nAV, 1.5, 1.5, Dm + 1.6], ['Scour valve chambers', D.nSc, 1.8, 1.8, Dm + 1.6]];
+    if (p.zvv) ch.push(['ZVV & air cushion valve chamber', 1, Math.max(3.0, 2.5 + 2 * Dm), Math.max(2.5, 2 + Dm), Dm + 2.0]);
+    const gc = 'Valve chambers';
+    ch.forEach(([nm, n, Li, Bi, Hc]) => {
+      if (!(n > 0)) return; const t = 0.2, Lo = Li + 2 * t, Bo = Bi + 2 * t;
+      excav('CIV', gc, `${nm}: ${n} × ${r2(Lo + 1)} × ${r2(Bo + 1)} × ${r2(Hc - 0.3)}`, n * (Lo + 1) * (Bo + 1) * (Hc - 0.3), pct(p));
+      sor('CIV', gc, PCC, [M(`${nm}: PCC 100 mm`, n, Lo + 0.2, Bo + 0.2, 0.1)], { seig: SEIG.conc });
+      sor('CIV', gc, RCCW, [M(`${nm}: RCC base 200 mm`, n, Lo, Bo, 0.2), M(`${nm}: RCC walls 200 mm`, n, 2 * (Li + Bi + 2 * t), t, Hc), M(`${nm}: RCC top slab 150 mm`, n, Lo, Bo, 0.15)], { seig: SEIG.conc });
+      sor('CIV', gc, STEEL, [M(`${nm}: steel @ 90 kg/cum`, null, null, null, null, n * (Lo * Bo * 0.35 + 2 * (Li + Bi + 2 * t) * t * Hc) * 90)]);
+    });
+    const nch = D.nAV + D.nSc + (p.zvv ? 1 : 0);
+    dat('CIV', gc, 'MH', 'Supply and fixing of SFRC manhole frame with cover HD-20, 560 mm clear opening (IS 12592), including conveyance and fixing in RCC slab', 'No', [M('Manhole covers for valve chambers', nch)], [['SFRC manhole cover HD-20 560 mm (SoR 2026-27 Part-IV, 28.I.d)', 1, 'No', PH.mhCover], ['Fixing in slab with CM, allowance', 1, 'No', 350]]);
+  }
+
+  /* ---------------- 6. DELIVERY CISTERN ---------------- */
+  if (S.dc.inc) {
+    const g = 'Delivery cistern';
+    boxStructure('CIV', g, 'Delivery cistern', D.dcL, D.dcB, D.dcH, S.dc.wall, S.dc.raft, S.dc.below, { plaster: true, pct: pct(S.pm) });
+    sor('CIV', g, 'IRR-CAW-7-8', [M('CC lining in transition to canal (10 m)', 1, 10, D.canal.b + 2 * D.canal.D * Math.sqrt(1 + S.canal.z ** 2))]);
+  }
+
+  /* ---------------- 7. PUMP HOUSE BUILDING ---------------- */
+  if (S.bldg.inc) {
+    const g = 'Pump house building', L = D.phL, W = D.phW, H = D.phH, b = S.bldg;
+    const ncol = 2 * (Math.ceil(L / D.bay) + 1);
+    const fd = 1.5;
+    excav('CIV', g, `Column footings ${ncol} × 1.8 × 1.8 × ${fd}`, ncol * 1.8 * 1.8 * fd, pct(S.sump));
+    excav('CIV', g, `Pump foundations ${D.nTot} × ${r2(1.6 + 0.006 * D.motorKW)} × ${r2(2.6 + 0.012 * D.motorKW)} × 1.2`, D.nTot * (1.6 + 0.006 * D.motorKW) * (2.6 + 0.012 * D.motorKW) * 1.2, pct(S.sump));
+    sor('CIV', g, PCC, [M('PCC below footings', ncol, 1.8, 1.8, 0.1), M('PCC flooring 100 mm', 1, L, W, 0.1)], { seig: SEIG.conc });
+    const vf = ncol * 1.5 * 1.5 * 0.45, vp = D.nTot * (1.2 + 0.006 * D.motorKW) * (2.2 + 0.012 * D.motorKW) * 1.0;
+    sor('CIV', g, RCCF, [M('Column footings', ncol, 1.5, 1.5, 0.45), M('Pump & motor foundation blocks (M20)', D.nTot, 1.2 + 0.006 * D.motorKW, 2.2 + 0.012 * D.motorKW, 1.0)], { seig: SEIG.conc });
+    const vc = ncol * 0.3 * 0.45 * (H + fd), vb = (2 * (L + W) + (ncol / 2) * W) * 0.3 * 0.45 + 2 * (L + W) * 0.23 * 0.4 + (D.craneT ? 2 * L * 0.3 * 0.6 : 0);
+    sor('CIV', g, COLB, [M('Columns 300 × 450', ncol, 0.3, 0.45, H + fd), M('Roof beams 300 × 450 (perimeter + cross)', 1, 2 * (L + W) + (ncol / 2) * W, 0.3, 0.45), M('Plinth beams 230 × 400', 1, 2 * (L + W), 0.23, 0.4), M('Crane girder beams 300 × 600', 2, L, 0.3, 0.6)], { seig: SEIG.conc });
+    const vs = (L + 0.6) * (W + 0.6) * 0.15;
+    sor('CIV', g, SLAB, [M('RCC roof slab 150 mm with 300 mm projection', 1, L + 0.6, W + 0.6, 0.15)], { seig: SEIG.conc });
+    sor('CIV', g, STEEL, [M('Footings & pump blocks @ 60 kg/cum', null, null, null, null, (vf + vp) * 60), M('Columns, beams @ 160 kg/cum', null, null, null, null, (vc + vb) * 160), M('Roof slab @ 90 kg/cum', null, null, null, null, vs * 90)]);
+    const wallA = 2 * (L + W) * H * 0.82;
+    sor('CIV', g, 'IRR-CCDW-4-2', [M('UCR masonry walls 300 mm, less 18% openings', 1, 2 * (L + W), 0.3, H * 0.82)], { seig: SEIG.masonry });
+    sor('CIV', g, 'IRR-CCDW-4-7', [M('Plastering 12 mm, both faces', 2, 2 * (L + W), H * 0.82, null)]);
+    sor('CIV', g, 'IRR-CCDW-2-29', [M('M20 floor wearing coat 50 mm', 1, L, W, 0.05)], { seig: SEIG.conc });
+    quo('CIV', g, 'bldg_joinery', `Supply and fixing of MS rolling shutter (3.0 × ${H > 6 ? 4.0 : 3.0} m), steel glazed windows and ventilators, with painting, for pump house building of ${L} × ${W} m`, 'LS', 1);
+    quo('CIV', g, 'bldg_paint', 'Painting the pump house inside and outside with two coats of exterior emulsion over primer, and weathering course on roof', 'Sqm', r2(2 * wallA + L * W));
+  }
+
+  /* ---------------- 8. CANALS ---------------- */
+  if (S.canal.inc) {
+    const g = 'Main canal', c = S.canal, cs = D.canal;
+    const canalQty = (nm, sec, len, lin, grp) => {
+      const dc = Math.min(c.cut, sec.D), hb = Math.max(0, sec.D - dc);
+      const cutA = (sec.b + 2 * lin + c.z * dc) * dc, bankA = hb > 0 ? 2 * (c.bankTop * hb + 0.5 * (c.z + 1.5) * hb * hb) : 0;
+      excav('CIV', grp, `${nm}: (${r2(sec.b + 2 * lin)} + ${c.z} × ${r2(dc)}) × ${r2(dc)} × ${len} m`, cutA * len, { soil: c.soil, or: c.or, hr: c.hr }, true);
+      if (bankA > 0) sor('CIV', grp, 'IRR-CAW-4-4', [M(`${nm}: banks from excavated soil, 2 × (${c.bankTop} × ${r2(hb)} + ½ × ${(c.z + 1.5)} × ${r2(hb)}²) × ${len}`, null, null, null, null, bankA * len)]);
+      const per = sec.b + 2 * sec.D * Math.sqrt(1 + c.z * c.z);
+      if (lin > 0) {
+        const code = lin >= 0.15 ? 'IRR-CAW-7-17' : lin >= 0.1 ? 'IRR-CAW-7-8' : lin >= 0.08 ? 'IRR-CAW-7-7' : 'IRR-CAW-7-6';
+        sor('CIV', grp, code, [M(`${nm}: CC lining, perimeter b + 2D√(1+z²) = ${r2(per)} m`, 1, len, per)], { seig: { ca: 0.8 * lin, sand: 0.225 * lin, msand: 0.225 * lin } });
+        sor('CIV', grp, 'IRR-CAW-7-37', [M(`${nm}: contraction joints at 3 m c/c (perimeter/3 per m)`, 1, len, per / 3)]);
+      }
+      return per;
+    };
+    canalQty('Main canal', cs, c.len, c.lining, g);
+    D.dist.forEach(d => canalQty(d.name, d, d.len, c.distLining, 'Distributaries'));
+    (c.structs || []).forEach((s, i) => { if (s.no > 0) quo('CIV', 'Canal structures', 'cs_' + i + '_' + (s.name || '').slice(0, 20), s.desc || s.name, s.unit || 'No', s.no); });
+  }
+
+  /* ---------------- 9. EXTRA SoR ITEMS & USER QUOTATION ITEMS ---------------- */
+  (S.extra || []).forEach(e => { if (LIB[e.code] && e.qty > 0) sor(e.sec, e.grp || 'Additional items', e.code, [M(e.note || 'As per site requirement', null, null, null, null, +e.qty)]); });
+  (S.quotes.custom || []).forEach(c => { if (c.qty > 0) quo(c.sec, c.grp || 'Additional quotation items', c.key, c.desc, c.unit || 'No', +c.qty); });
+
+  /* ---------------- ABSTRACT & LS ---------------- */
+  const bySec = {}; items.forEach(it => { (bySec[it.sec] = bySec[it.sec] || {}); (bySec[it.sec][it.grp] = bySec[it.sec][it.grp] || []).push(it); });
+  const secTot = {}; Object.keys(bySec).forEach(s => secTot[s] = r2(items.filter(i => i.sec === s).reduce((a, i) => a + i.amt, 0)));
+  const ecv = r2(Object.values(secTot).reduce((a, b) => a + b, 0));
+  // seigniorage
+  const sg = { ca: 0, sand: 0, msand: 0, stone: 0, murum: 0 };
+  items.forEach(it => { if (it.seig) Object.keys(it.seig).forEach(k => { const q = it.qty * it.seig[k]; sg[k] += q; seigLines.push({ code: it.code, desc: it.desc, qty: it.qty, unit: it.unit, mat: k, coef: it.seig[k], mq: q, rate: S.tax.seig[k], amt: q * S.tax.seig[k] }); }); });
+  const seigTot = Math.round(seigLines.reduce((a, l) => a + l.amt, 0));
+  const seigPermitBase = Math.round(seigLines.filter(l => l.mat !== 'sand').reduce((a, l) => a + l.amt, 0));
+  const t = S.tax, ls = [];
+  ls.push(['Labour welfare cess @ ' + t.cess + '% on ECV', Math.round(ecv * t.cess / 100)]);
+  ls.push(['NAC @ ' + t.nac + '% on ECV', Math.round(ecv * t.nac / 100)]);
+  ls.push(['Seigniorage charges', seigTot]);
+  ls.push(['DMF @ ' + t.dmf + '% on seigniorage charges', Math.round(seigTot * t.dmf / 100)]);
+  ls.push(['SMET @ ' + t.smf + '% on seigniorage charges', Math.round(seigTot * t.smf / 100)]);
+  ls.push(['Permit fee @ ' + t.permit + ' times seigniorage (excluding natural sand)', Math.round(seigPermitBase * t.permit)]);
+  const lsTot = ls.reduce((a, l) => a + l[1], 0);
+  const gst = Math.round((ecv + lsTot) * t.gst / 100);
+  const cont = Math.round(ecv * t.cont / 100);
+  const discom = Math.round(+t.discom || 0);
+  const sub = ecv + lsTot + gst + cont + discom;
+  const total = t.roundTo > 0 ? Math.ceil(sub / t.roundTo) * t.roundTo : Math.round(sub);
+  const misc = total - sub;
+  return { D, items, data, quotes, bySec, secTot, ecv, seigLines, sg, seigTot, seigPermitBase, ls, lsTot, gst, cont, discom, misc, total };
+}
+
+/* ===== Default inputs and presets ===== */
+function baseState() {
+  return {
+    proj: { work: 'Construction of Lift Irrigation Scheme', scheme: 'New LI Scheme', source: '', village: '', mandal: '', district: '', division: '', subdiv: '', section: '', ayacut: 500 },
+    hyd: { duty: 90, Qover: 0, hours: 22, nWork: 2, nStby: 1, pumpType: 'HSC', srcLWL: 100.0, sumpMDDL: 99.0, sumpFSL: 101.0, GL: 102.5, pumpCL: 101.5, dcFSL: 120.0, pmLen: 1500, C: 120, vSuc: 1.5, vDel: 2.2, vPM: 1.5, effP: 0.75, effM: 0.92, pf: 0.85, margin: 10, Ks: 1.5, Kd: 4.0, hMisc: 0.5, pmMinor: 10, motorOver: 0, sucD: 0, delD: 0, days: 150, tariff: 7.5, interest: 10, life: 30 },
+    tf: { inc: true, kvaOver: 0, make: '8.19.1', erect: true, dp: true, ab: '400', la: 1, earth: 4, cableLen: 30, ctpt: true, fence: 60, gravel: 120 },
+    ph: { inc: true, starter: 'sd', pfTarget: 0.95, cableLen: 25, floods: 6, vacuum: 'auto', crane: 'auto' },
+    pipe: { inc: true, sucL: 6, delL: 8, bends: 2, dj: true },
+    sump: { inc: true, shape: 'rect', det: 5, L: 0, B: 0, wall: 0.3, raft: 0.45, steel: 100, soil: 60, or: 30, hr: 10, screenA: 6 },
+    intake: { inc: true, dia: 3.0, wall: 0.3, gL: 60, gD: 0, gMat: 'MS', vG: 0.9, cover: 1.0, screenA: 4 },
+    pm: { inc: true, mat: 'MS', Dover: 0, tOver: 0, fy: 250, diCls: 'auto', diLay: 8, cover: 1.0, cns: false, soil: 70, or: 25, hr: 5, avSpacing: 500, avType: 'single', nAV: 0, nScour: 0, nAnchor: 0, zvv: true, qrda: true, surgeRes: 30 },
+    dc: { inc: true, det: 45, L: 0, B: 0, wall: 0.25, raft: 0.3, below: 1.0 },
+    bldg: { inc: true, bay: 0, L: 0, W: 0, H: 0 },
+    canal: { inc: true, qFrac: 1, len: 2000, n: 0.018, slope: 2000, z: 1.5, ratio: 1.5, bMin: 0.45, lining: 0.1, distLining: 0.075, cut: 0.6, bankTop: 1.5, soil: 85, or: 15, hr: 0,
+      dist: [{ name: 'Distributary D-1', acres: 250, len: 1500 }, { name: 'Distributary D-2', acres: 150, len: 1000 }],
+      structs: [
+        { name: 'Pipe outlets', desc: 'Construction of pipe outlet with 300 mm NP3 RCC hume pipe, CC M15 head walls and sluice shutter, complete', unit: 'No', no: 10 },
+        { name: 'Drops', desc: 'Construction of 0.6 m fall drop with RCC M20 body wall, cistern and CC lined approaches, complete', unit: 'No', no: 2 },
+        { name: 'Road crossings', desc: 'Construction of cart track / road crossing with 2 rows of 600 mm NP3 RCC hume pipes 6 m long, head walls and wing walls, complete', unit: 'No', no: 2 }] },
+    extra: [],
+    quotes: { agencies: [{ name: '', addr: '', ref: '', date: '' }, { name: '', addr: '', ref: '', date: '' }, { name: '', addr: '', ref: '', date: '' }], items: {}, custom: [] },
+    ms: { plate: 63000, fab: 40, erect: 7, misc: 9 },
+    tax: { conv: 5, erect: 0, cpohQ: true, cess: 1, nac: 0.1, gst: 18, cont: 0, discom: 0, roundTo: 10000, dmf: 30, smf: 2, permit: 0.8, seig: { ca: 75, sand: 40, msand: 75, stone: 75, murum: 30 } }
+  };
+}
+const PRESETS = {
+  ragadapa: {
+    label: 'Ragadapa-1 LIS · 3 × 80 HP · 1,575 ac',
+    note: 'Ayacut, pump capacity (3 × 80 HP), design discharge 17.33 cusecs and 315 kVA transformer are from the scheme report. Levels, lengths and quotation rates are example values for illustration.',
+    apply(s) {
+      Object.assign(s.proj, { work: 'Construction of Ragadapa-1 Lift Irrigation Scheme on Thungapadu Bandam Vagu near Ragadapa (V), Tripuraram (M), Nalgonda (Dist), T.G.', scheme: 'Ragadapa-1 LIS', source: 'Thungapadu Bandam Vagu', village: 'Ragadapa', mandal: 'Tripuraram', district: 'Nalgonda', division: 'Irrigation Division No.2, Miryalaguda', subdiv: 'Irrigation Sub Division No.3, Tripuraram', section: 'Irrigation Section No.3, Tripuraram', ayacut: 1575 });
+      Object.assign(s.hyd, { duty: 90.88, hours: 24, nWork: 3, nStby: 0, srcLWL: 96.5, sumpMDDL: 96.0, sumpFSL: 98.0, GL: 99.5, pumpCL: 98.6, dcFSL: 113.5, pmLen: 1200, motorOver: 55 });
+      Object.assign(s.tf, { kvaOver: 315 });
+      Object.assign(s.pm, { mat: 'MS', Dover: 600 });
+      s.canal.len = 3500; s.canal.dist = [{ name: 'Distributary D-1 (Ragadapa)', acres: 800, len: 2500 }, { name: 'Distributary D-2 (Donka Thanda)', acres: 500, len: 1800 }];
+      s.canal.structs[0].no = 24; s.canal.structs[2].no = 3;
+      s.quotes.agencies = [{ name: 'Agency A (example)', addr: 'Replace with agency name and address', ref: 'Q-01', date: '' }, { name: 'Agency B (example)', addr: '', ref: 'Q-02', date: '' }, { name: 'Agency C (example)', addr: '', ref: 'Q-03', date: '' }];
+      const ex = { pumpset: [905000, 948000, 972000], starter: [182000, 195000, 201000], ltpanel: [265000, 280000, 292000], vacuum: [145000, 152000, 160000], crane: [385000, 410000, 398000], tf_fence: [2150, 2300, 2250], tf_gravel: [1950, 2100, 2050], bldg_joinery: [245000, 262000, 255000], bldg_paint: [165, 178, 172] };
+      Object.keys(ex).forEach(k => s.quotes.items[k] = { rates: ex[k] });
+      ['Pipe outlets', 'Drops', 'Road crossings'].forEach((n, i) => { s.quotes.items['cs_' + i + '_' + n.slice(0, 20)] = { rates: [[28500, 30500, 29800], [96000, 99000, 101000], [245000, 252000, 260000]][i] }; });
+    }
+  },
+  small: {
+    label: 'Small LIS · 2 + 1 × 30 HP · 600 ac',
+    note: 'A small scheme with a DI pressure main. All values are example inputs.',
+    apply(s) {
+      Object.assign(s.proj, { work: 'Construction of Lift Irrigation Scheme (example)', scheme: 'Example LIS', ayacut: 600 });
+      Object.assign(s.hyd, { duty: 90, hours: 20, nWork: 2, nStby: 1, sumpMDDL: 99, sumpFSL: 100.5, GL: 102, pumpCL: 100.8, dcFSL: 121, pmLen: 900 });
+      Object.assign(s.pm, { mat: 'DI' }); s.canal.len = 1800; s.canal.dist = [{ name: 'Distributary D-1', acres: 300, len: 1200 }];
+    }
+  },
+  blank: { label: 'Start a new scheme', note: 'Defaults only. Enter your scheme data step by step.', apply() { } }
+};
+
+/* ===== UI: wizard, outputs, exports ===== */
+let S = null, E = null, step = 0, tab = 'abstract';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = (n, d = 2) => (+n || 0).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const lakh = n => (n / 1e5).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+const get = (path) => path.split('.').reduce((o, k) => o == null ? o : o[k], S);
+const set = (path, v) => { const ks = path.split('.'); let o = S; ks.slice(0, -1).forEach(k => o = o[k]); o[ks[ks.length - 1]] = v; };
+
+/* field: [path, label, type, opts] ; type: n (number), t (text), s (select), c (checkbox); opts {u:unit, auto:fn(D)->value, o:[[v,l]], h:help, step} */
+const STEPS = [
+  { id: 'project', t: 'Project', sub: 'Name of work, location, ayacut', f: [
+    ['proj.work', 'Name of work', 't', { wide: 1 }], ['proj.scheme', 'Scheme', 't'], ['proj.source', 'Water source', 't'], ['proj.village', 'Village', 't'], ['proj.mandal', 'Mandal', 't'], ['proj.district', 'District', 't'],
+    ['proj.division', 'Division', 't'], ['proj.subdiv', 'Sub-division', 't'], ['proj.section', 'Section', 't'], ['proj.ayacut', 'Ayacut', 'n', { u: 'acres' }]] },
+  { id: 'hydraulics', t: 'Hydraulics & pumps', sub: 'Discharge, levels, head, motor rating', f: [
+    ['hyd.duty', 'Duty at outlet', 'n', { u: 'acres/cusec', h: 'Ayacut ÷ duty gives design discharge' }], ['hyd.Qover', 'Design discharge (override)', 'n', { u: 'cusecs', auto: D => D.Qcus.toFixed(2) }],
+    ['hyd.hours', 'Pumping hours per day', 'n', { u: 'h' }], ['hyd.nWork', 'Working pumps', 'n'], ['hyd.nStby', 'Standby pumps', 'n'],
+    ['hyd.pumpType', 'Pump type', 's', { o: [['HSC', 'Horizontal split casing'], ['VT', 'Vertical turbine'], ['SUB', 'Vertical submersible']] }],
+    ['hyd.srcLWL', 'Source lowest water level', 'n', { u: 'm' }], ['hyd.sumpMDDL', 'Sump MDDL (lowest)', 'n', { u: 'm' }], ['hyd.sumpFSL', 'Sump FSL', 'n', { u: 'm' }], ['hyd.GL', 'Ground level at pump house', 'n', { u: 'm' }], ['hyd.pumpCL', 'Pump centre line', 'n', { u: 'm' }], ['hyd.dcFSL', 'Delivery cistern FSL', 'n', { u: 'm' }],
+    ['hyd.pmLen', 'Pressure main length', 'n', { u: 'm' }], ['hyd.C', 'Hazen-Williams C', 'n'], ['hyd.vPM', 'Target velocity, pressure main', 'n', { u: 'm/s' }], ['hyd.vSuc', 'Velocity, suction', 'n', { u: 'm/s' }], ['hyd.vDel', 'Velocity, delivery', 'n', { u: 'm/s' }],
+    ['hyd.sucD', 'Suction dia (override)', 'n', { u: 'mm', auto: D => D.Ds }], ['hyd.delD', 'Delivery dia (override)', 'n', { u: 'mm', auto: D => D.Dd }],
+    ['hyd.effP', 'Pump efficiency', 'n', { step: 0.01 }], ['hyd.effM', 'Motor efficiency', 'n', { step: 0.01 }], ['hyd.pf', 'Motor power factor', 'n', { step: 0.01 }], ['hyd.margin', 'Motor margin over shaft power', 'n', { u: '%' }],
+    ['hyd.Ks', 'Loss coefficient ΣK, suction', 'n'], ['hyd.Kd', 'Loss coefficient ΣK, delivery', 'n'], ['hyd.hMisc', 'Other losses in pump house', 'n', { u: 'm' }], ['hyd.pmMinor', 'Minor losses on main', 'n', { u: '% of hf' }],
+    ['hyd.motorOver', 'Motor rating (override)', 'n', { u: 'kW', auto: D => D.motorKW }],
+    ['hyd.days', 'Pumping days per year', 'n'], ['hyd.tariff', 'Energy tariff', 'n', { u: 'Rs/kWh' }], ['hyd.interest', 'Interest rate', 'n', { u: '%' }], ['hyd.life', 'Design life', 'n', { u: 'years' }]] },
+  { id: 'transformer', t: 'Transformer yard', sub: 'Transformer, DP structure, earthing, cables', inc: 'tf.inc', f: [
+    ['tf.kvaOver', 'Transformer rating (override)', 'n', { u: 'kVA', auto: D => D.kva }], ['tf.make', 'SoR item for transformer', 's', { o: [['8.19.1', 'ELEC-8.19.1 (Kirloskar / Voltamp / ABB list)'], ['8.19.2', 'ELEC-8.19.2 (Thota / Power Tech list, up to 500 kVA)']] }],
+    ['tf.erect', 'Include erection on plinth', 'c'], ['tf.dp', 'DP structure with AB switch, HG fuse, LAs (ELEC-8.19.6)', 'c'], ['tf.ab', 'AB switch if no DP structure', 's', { o: [['400', '400 A'], ['200', '200 A']] }], ['tf.la', 'LA sets if no DP structure', 'n'],
+    ['tf.earth', 'CI pipe earthings in yard', 'n', { u: 'Nos' }], ['tf.cableLen', 'LT cable, transformer to panel', 'n', { u: 'm' }], ['tf.ctpt', 'CT-PT plinth for HT metering', 'c'], ['tf.fence', 'Chain link fencing (quotation)', 'n', { u: 'Rm' }], ['tf.gravel', 'Yard area for gravel', 'n', { u: 'sqm' }]] },
+  { id: 'pumphouse', t: 'Pump house items', sub: 'Pump sets, panels, capacitors, cables, crane', inc: 'ph.inc', f: [
+    ['ph.starter', 'Starter type', 's', { o: [['sd', 'Star-delta'], ['soft', 'Soft starter']] }], ['ph.pfTarget', 'Target power factor', 'n', { step: 0.01 }], ['ph.cableLen', 'Cable length, panel to each motor', 'n', { u: 'm' }], ['ph.floods', 'LED flood lights', 'n', { u: 'Nos' }],
+    ['ph.vacuum', 'Vacuum priming', 's', { o: [['auto', 'Auto (if suction lift)'], ['yes', 'Provide'], ['no', 'Not required']] }], ['ph.crane', 'Overhead crane', 's', { o: [['auto', 'Auto (motors ≥ 30 kW)'], ['yes', 'Provide'], ['no', 'Not required']] }],
+    ['bldg.inc', 'Include pump house building (civil)', 'c'], ['bldg.bay', 'Bay width per pump', 'n', { u: 'm', auto: D => D.bay }], ['bldg.L', 'Building length', 'n', { u: 'm', auto: D => D.phL }], ['bldg.W', 'Building width', 'n', { u: 'm', auto: D => D.phW }], ['bldg.H', 'Height to roof', 'n', { u: 'm', auto: D => D.phH }]] },
+  { id: 'piping', t: 'Suction & delivery', sub: 'MS specials, NRV, sluice valves, manifold', inc: 'pipe.inc', f: [
+    ['pipe.sucL', 'Suction pipe length per pump', 'n', { u: 'm' }], ['pipe.delL', 'Delivery pipe length per pump', 'n', { u: 'm' }], ['pipe.bends', 'Bends per delivery line', 'n'], ['pipe.dj', 'Dismantling joint on each delivery', 'c'],
+    ['ms.plate', 'MS plate rate', 'n', { u: 'Rs/MT' }], ['ms.fab', 'Fabrication', 'n', { u: 'Rs/kg' }], ['ms.erect', 'Erection & welding', 'n', { u: 'Rs/kg' }], ['ms.misc', 'Bolts, packing, painting', 'n', { u: 'Rs/kg' }]] },
+  { id: 'sump', t: 'Sump & intake', sub: 'Sump well, intake well, gravity main', inc: 'sump.inc', f: [
+    ['sump.shape', 'Sump shape', 's', { o: [['rect', 'Rectangular'], ['circ', 'Circular']] }], ['sump.det', 'Detention time', 'n', { u: 'min' }], ['sump.L', 'Length or diameter (override)', 'n', { u: 'm', auto: D => D.sumpL || D.sumpDia }], ['sump.B', 'Width (override)', 'n', { u: 'm', auto: D => D.sumpB || '' }],
+    ['sump.wall', 'Wall thickness', 'n', { u: 'm' }], ['sump.raft', 'Raft thickness', 'n', { u: 'm' }], ['sump.steel', 'Reinforcement', 'n', { u: 'kg/cum' }], ['sump.soil', 'Excavation in soil', 'n', { u: '%' }], ['sump.or', 'Ordinary rock', 'n', { u: '%' }], ['sump.hr', 'Hard rock', 'n', { u: '%' }], ['sump.screenA', 'Trash rack area', 'n', { u: 'sqm' }],
+    ['intake.inc', 'Include intake well & gravity main', 'c'], ['intake.dia', 'Intake well inner diameter', 'n', { u: 'm' }], ['intake.gL', 'Gravity main length', 'n', { u: 'm' }], ['intake.gMat', 'Gravity main material', 's', { o: [['MS', 'MS (IS 3589)'], ['DI', 'DI K7/K9']] }], ['intake.vG', 'Velocity in gravity main', 'n', { u: 'm/s' }], ['intake.gD', 'Gravity main dia (override)', 'n', { u: 'mm', auto: D => D.Dg }]] },
+  { id: 'pressure', t: 'Pressure main', sub: 'Pipes, air valves, ZVV, scour, chambers', inc: 'pm.inc', f: [
+    ['pm.mat', 'Pipe material', 's', { o: [['MS', 'MS lined & coated (IS 3589)'], ['DI', 'Ductile iron (IS 8329)']] }], ['pm.Dover', 'Diameter (override)', 'n', { u: 'mm', auto: D => D.Dpm }], ['pm.tOver', 'MS thickness (override)', 'n', { u: 'mm', auto: D => D.tpm }], ['pm.diCls', 'DI class', 's', { o: [['auto', 'Auto'], ['K7', 'K7'], ['K9', 'K9']] }], ['pm.diLay', 'DI laying & jointing allowance', 'n', { u: '%' }],
+    ['pm.cover', 'Earth cover over pipe', 'n', { u: 'm' }], ['pm.soil', 'Trench in soil', 'n', { u: '%' }], ['pm.or', 'Ordinary rock', 'n', { u: '%' }], ['pm.hr', 'Hard rock', 'n', { u: '%' }], ['pm.cns', 'CNS / murum filling around pipe', 'c'],
+    ['pm.avType', 'Air valve type', 's', { o: [['single', 'DI single chamber'], ['arvb', 'Air release, vacuum break, surge alleviation']] }], ['pm.avSpacing', 'Air valve spacing', 'n', { u: 'm' }], ['pm.nAV', 'Air valves (override)', 'n', { auto: D => D.nAV }], ['pm.nScour', 'Scour valves (override)', 'n', { auto: D => D.nSc }], ['pm.nAnchor', 'Anchor blocks (override)', 'n', { auto: D => D.nAnchor }],
+    ['pm.zvv', 'Zero velocity valve at pump end', 'c'], ['pm.qrda', 'Air cushion valve (QRDA)', 'c'], ['pm.surgeRes', 'Residual surge with protection', 'n', { u: '% of Joukowsky' }]] },
+  { id: 'cistern', t: 'Delivery cistern', sub: 'Size and depth below ground', inc: 'dc.inc', f: [
+    ['dc.det', 'Detention time', 'n', { u: 's' }], ['dc.L', 'Length (override)', 'n', { u: 'm', auto: D => D.dcL }], ['dc.B', 'Width (override)', 'n', { u: 'm', auto: D => D.dcB }], ['dc.wall', 'Wall thickness', 'n', { u: 'm' }], ['dc.raft', 'Base thickness', 'n', { u: 'm' }], ['dc.below', 'Depth below ground', 'n', { u: 'm' }]] },
+  { id: 'canals', t: 'Canals to fields', sub: 'Main canal, distributaries, structures', inc: 'canal.inc', f: [
+    ['canal.len', 'Main canal length', 'n', { u: 'm' }], ['canal.n', 'Manning n', 'n', { step: 0.001 }], ['canal.slope', 'Bed slope 1 in', 'n'], ['canal.z', 'Side slope z : 1', 'n'], ['canal.ratio', 'Bed width / depth', 'n'], ['canal.bMin', 'Minimum bed width', 'n', { u: 'm' }],
+    ['canal.lining', 'Main canal lining thickness', 'n', { u: 'm' }], ['canal.distLining', 'Distributary lining thickness', 'n', { u: 'm' }], ['canal.cut', 'Average depth of cutting', 'n', { u: 'm' }], ['canal.bankTop', 'Bank top width', 'n', { u: 'm' }], ['canal.soil', 'Excavation in soil', 'n', { u: '%' }], ['canal.or', 'Ordinary rock', 'n', { u: '%' }], ['canal.hr', 'Hard rock', 'n', { u: '%' }],
+    ['canal.dist', 'Distributaries', 'rows', { cols: [['name', 'Name', 't'], ['acres', 'Ayacut (ac)', 'n'], ['len', 'Length (m)', 'n']], blank: { name: 'Distributary', acres: 100, len: 500 } }],
+    ['canal.structs', 'Canal structures (quotation items)', 'rows', { cols: [['name', 'Structure', 't'], ['desc', 'Description', 't'], ['unit', 'Unit', 't'], ['no', 'Nos', 'n']], blank: { name: 'Structure', desc: '', unit: 'No', no: 1 } }]] },
+  { id: 'quotations', t: 'Quotations', sub: 'Non-SSR items, agencies, comparison', f: [] },
+  { id: 'extra', t: 'Extra SoR items', sub: 'Add any item from the rate library', f: [] },
+  { id: 'taxes', t: 'Taxes & LS', sub: 'GST, cess, seigniorage, rounding', f: [
+    ['tax.cpohQ', 'Add CP & OH 13.615% on quotation rates (SoR guideline 7.0 iii)', 'c'], ['tax.conv', 'Conveyance on ex-factory items', 'n', { u: '%' }], ['tax.erect', 'Erection on valves', 'n', { u: '%' }], ['tax.gst', 'GST', 'n', { u: '%' }], ['tax.cess', 'Labour cess', 'n', { u: '%' }], ['tax.nac', 'NAC', 'n', { u: '%' }],
+    ['tax.dmf', 'DMF on seigniorage', 'n', { u: '%' }], ['tax.smf', 'SMET on seigniorage', 'n', { u: '%' }], ['tax.permit', 'Permit fee', 'n', { u: '× seigniorage' }],
+    ['tax.seig.ca', 'Seigniorage: coarse aggregate', 'n', { u: 'Rs/cum' }], ['tax.seig.sand', 'Seigniorage: natural sand', 'n', { u: 'Rs/cum' }], ['tax.seig.msand', 'Seigniorage: manufactured sand', 'n', { u: 'Rs/cum' }], ['tax.seig.stone', 'Seigniorage: rubble stone', 'n', { u: 'Rs/cum' }], ['tax.seig.murum', 'Seigniorage: murum', 'n', { u: 'Rs/cum' }],
+    ['tax.cont', 'Contingencies', 'n', { u: '% of ECV' }], ['tax.discom', 'DISCOM service connection charges', 'n', { u: 'Rs' }], ['tax.roundTo', 'Round total up to', 'n', { u: 'Rs' }]] }
+];
+
+function save() { try { localStorage.setItem('lis-est-v1', JSON.stringify({ S, step, tab })); } catch (e) { } }
+function load() { try { const j = JSON.parse(localStorage.getItem('lis-est-v1')); if (j && j.S) { S = deepMerge(baseState(), j.S); step = j.step || 0; tab = j.tab || 'abstract'; return true; } } catch (e) { } return false; }
+function deepMerge(a, b) { if (Array.isArray(b)) return b; if (b && typeof b === 'object') { Object.keys(b).forEach(k => { a[k] = (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) ? deepMerge(a[k], b[k]) : b[k]; }); } return a; }
+function applyPreset(k) { S = baseState(); PRESETS[k].apply(S); $('#presetNote').textContent = PRESETS[k].note; recalc(true); }
+
+function recalc(full) {
+  E = buildEstimate(S); save();
+  renderPlate(); renderSummary(); if (full) renderStep(); else refreshAutos(); renderTab();
+}
+
+/* ---------- wizard ---------- */
+function renderNav() {
+  $('#steps').innerHTML = STEPS.map((s, i) => `<li><button type="button" class="stepbtn${i === step ? ' on' : ''}${s.inc && !get(s.inc) ? ' off' : ''}" data-i="${i}"><span class="sn">${i + 1}</span><span class="st"><b>${esc(s.t)}</b><small>${esc(s.sub)}</small></span></button></li>`).join('');
+  $$('.stepbtn').forEach(b => b.onclick = () => { step = +b.dataset.i; renderStep(); save(); $('#form').scrollIntoView({ block: 'nearest' }); });
+}
+function fieldHTML(f) {
+  const [path, label, type, o = {}] = f, id = 'f_' + path.replace(/\./g, '_'); const v = get(path);
+  if (type === 'c') return `<label class="fld chk${o.wide ? ' wide' : ''}"><input type="checkbox" id="${id}" data-p="${path}" ${v ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+  if (type === 'rows') return rowsHTML(f);
+  let inp;
+  if (type === 's') inp = `<select id="${id}" data-p="${path}">${o.o.map(([a, b]) => `<option value="${esc(a)}"${String(v) === String(a) ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
+  else if (type === 't') inp = `<input type="text" id="${id}" data-p="${path}" value="${esc(v)}">`;
+  else inp = `<input type="number" inputmode="decimal" step="${o.step || 'any'}" id="${id}" data-p="${path}" data-n="1" value="${o.auto && !(+v) ? '' : esc(v)}" ${o.auto ? 'placeholder="auto"' : ''}>`;
+  const auto = o.auto ? `<span class="auto" data-auto="${path}"></span>` : '';
+  return `<label class="fld${o.wide ? ' wide' : ''}" for="${id}"><span class="lb">${esc(label)}${o.u ? ` <i>${esc(o.u)}</i>` : ''}</span>${inp}${auto}${o.h ? `<small class="hint">${esc(o.h)}</small>` : ''}</label>`;
+}
+function rowsHTML(f) {
+  const [path, label, , o] = f, rows = get(path) || [];
+  return `<div class="fld wide rows"><span class="lb">${esc(label)}</span><div class="tblwrap"><table class="mini"><thead><tr>${o.cols.map(c => `<th>${esc(c[1])}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr>${o.cols.map(c => `<td><input ${c[2] === 'n' ? 'type="number" data-n="1"' : 'type="text"'} id="r_${path}_${i}_${c[0]}" data-rp="${path}" data-ri="${i}" data-rk="${c[0]}" value="${esc(r[c[0]])}"></td>`).join('')}<td><button type="button" class="x" data-del="${path}" data-ri="${i}" aria-label="Remove row">×</button></td></tr>`).join('')}</tbody></table></div><button type="button" class="ghost" data-add="${path}">Add row</button></div>`;
+}
+function renderStep() {
+  renderNav(); const s = STEPS[step];
+  let h = `<header class="fhead"><div><p class="eyebrow">Step ${step + 1} of ${STEPS.length}</p><h3>${esc(s.t)}</h3></div>${s.inc ? `<label class="toggle"><input type="checkbox" id="inc_${s.id}" data-p="${s.inc}" ${get(s.inc) ? 'checked' : ''}><span>Include in estimate</span></label>` : ''}</header>`;
+  if (s.id === 'quotations') h += quotesForm();
+  else if (s.id === 'extra') h += extraForm();
+  else h += `<div class="grid">${s.f.map(fieldHTML).join('')}</div>` + stepInsight(s.id);
+  h += `<footer class="fnav"><button type="button" class="ghost" id="prev" ${step === 0 ? 'disabled' : ''}>Back</button><button type="button" class="primary" id="next">${step === STEPS.length - 1 ? 'View estimate' : 'Next: ' + esc(STEPS[step + 1].t)}</button></footer>`;
+  $('#form').innerHTML = h; bindForm(); refreshAutos();
+}
+function stepInsight(id) {
+  return `<div class="insight" id="insight" data-step="${id}"></div>`;
+}
+function insightHTML(id) {
+  const D = E.D; const kv = (a) => `<dl class="kv">${a.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  if (id === 'hydraulics') return `<h4>Design result</h4>` + kv([['Design discharge', `${D.Qcus.toFixed(2)} cusecs = ${(D.Qd * 1000).toFixed(1)} lps`], ['Pumping discharge', `${(D.Qp * 1000).toFixed(1)} lps (${S.hyd.hours} h/day)`], ['Per pump', `${(D.q * 1000).toFixed(1)} lps`], ['Static head', `${D.Hs.toFixed(2)} m`], ['Friction + minor, main', `${D.hfpm.toFixed(2)} m`], ['Total head', `${D.TDH.toFixed(2)} m`], ['Shaft power per pump', `${D.Pshaft.toFixed(1)} kW`], ['Motor', `${D.motorKW} kW (${D.motorHP.toFixed(0)} HP)`], ['Economic main dia', `${D.econ.Dmm} mm`]]) + warnHTML();
+  if (id === 'transformer') return `<h4>Electrical load</h4>` + kv([['Input power, working pumps', `${D.kWin.toFixed(1)} kW`], ['Required kVA (pf 0.95, 25% margin)', `${D.kvaReq.toFixed(0)} kVA`], ['Adopted transformer', `${D.kva} kVA`], ['Incomer current × 1.25', `${D.Iinc.toFixed(0)} A`], ['LT cable', D.tfCable ? `${D.tfCable.runs} run × ${D.tfCable.size} sqmm 3.5C Al XLPE` : '—']]);
+  if (id === 'pumphouse') return `<h4>Pump house</h4>` + kv([['Motor full load current', `${D.Imotor.toFixed(1)} A`], ['Motor cable', D.motorCable ? `${D.motorCable.runs} × ${D.motorCable.size} sqmm per motor` : '—'], ['Capacitor bank', `${D.kvar} kVAR`], ['Building', `${D.phL} × ${D.phW} × ${D.phH} m`], ['Crane capacity', `${D.craneT} t`], ['Vacuum priming', D.negSuction ? 'Required (suction lift ' + D.suctionLift.toFixed(2) + ' m)' : 'Not required (flooded suction)']]);
+  if (id === 'piping') return `<h4>Pump house piping</h4>` + kv([['Suction', `${D.Ds} mm, ${D.vs.toFixed(2)} m/s`], ['Delivery', `${D.Dd} mm, ${D.vd.toFixed(2)} m/s`], ['Manifold', D.manifoldL ? `${D.Dpm} mm × ${D.manifoldL.toFixed(1)} m` : 'none (single pump)'], ['Valve rating', D.PNl], ['MS specials rate', `Rs ${inr(msKgRate(S).rate)}/kg`]]);
+  if (id === 'sump') return `<h4>Sump well</h4>` + kv([['Sump volume for ' + S.sump.det + ' min', `${D.sumpVol.toFixed(1)} cum`], ['Bellmouth dia', `${(D.Db * 1000).toFixed(0)} mm`], ['Min. submergence (HI 9.8)', `${D.subm.toFixed(2)} m`], ['Sump floor level', D.sumpFloor.toFixed(2)], ['Size', S.sump.shape === 'circ' ? `Ø ${D.sumpDia} m × ${D.sumpH.toFixed(2)} m` : `${D.sumpL} × ${D.sumpB} × ${D.sumpH.toFixed(2)} m`], ['Gravity main', `${D.Dg} mm, ${D.vg.toFixed(2)} m/s, loss ${D.hfg.toFixed(2)} m`]]) + warnHTML();
+  if (id === 'pressure') return `<h4>Pressure main</h4>` + kv([['Diameter', `${D.Dpm} mm, ${D.vpm.toFixed(2)} m/s`], ['Wave speed', `${D.a.toFixed(0)} m/s`], ['Joukowsky surge', `${D.dHj.toFixed(1)} m`], ['Design head', `${D.Hd.toFixed(1)} m (${D.bar.toFixed(1)} bar)`], ['MS thickness', S.pm.mat === 'MS' ? `${D.tpm} mm (required ${(D.treq || 0).toFixed(1)} mm)` : 'DI'], ['Valve class', D.PNl + ', ZVV ' + D.zvvClsL], ['Air / scour valves', `${D.nAV} × ${D.avD} mm / ${D.nSc} × ${D.scD} mm`], ['Trench', D.trench ? `${D.trench.W.toFixed(2)} × ${D.trench.dep.toFixed(2)} m` : '—']]) + econHTML() + warnHTML();
+  if (id === 'cistern') return `<h4>Delivery cistern</h4>` + kv([['Inner size', `${D.dcL} × ${D.dcB} m`], ['Water depth', `${D.dcHw.toFixed(2)} m`], ['Wall height', `${D.dcH.toFixed(2)} m`]]);
+  if (id === 'canals') return `<h4>Main canal (Manning)</h4>` + kv([['Discharge', `${(D.Qp * S.canal.qFrac).toFixed(3)} cumec`], ['Bed width × FSD', `${D.canal.b} × ${D.canal.y} m`], ['Velocity', `${D.canal.V.toFixed(2)} m/s`], ['Free board (IS 10430)', `${D.canal.FB} m`], ['Lining perimeter', `${(D.canal.b + 2 * D.canal.D * Math.sqrt(1 + S.canal.z ** 2)).toFixed(2)} m`]]) + (D.dist.length ? `<table class="mini calc"><thead><tr><th>Distributary</th><th>Q cumec</th><th>b × y</th><th>V</th></tr></thead><tbody>${D.dist.map(d => `<tr><td>${esc(d.name)}</td><td>${d.Q.toFixed(3)}</td><td>${d.b} × ${d.y}</td><td>${d.V.toFixed(2)}</td></tr>`).join('')}</tbody></table>` : '') + (D.canal.V < 0.6 ? `<p class="warn">Velocity is below 0.6 m/s. Increase the bed slope if the ground permits.</p>` : '');
+  if (id === 'taxes') return `<h4>Totals</h4>` + kv([['ECV', 'Rs ' + inr(E.ecv)], ['LS items', 'Rs ' + inr(E.lsTot, 0)], ['GST', 'Rs ' + inr(E.gst, 0)], ['Total', 'Rs ' + inr(E.total, 0)]]);
+  return '';
+}
+function econHTML() { const D = E.D; return `<table class="mini calc"><caption>Economic diameter (annual cost = capital × CRF ${D.crf.toFixed(4)} + energy)</caption><thead><tr><th>Dia</th><th>V m/s</th><th>Head m</th><th>kW</th><th>Capital Rs L</th><th>Energy Rs L/yr</th><th>Annual Rs L</th></tr></thead><tbody>${D.cands.map(c => `<tr class="${c.Dmm === D.econ.Dmm ? 'best' : ''}"><td>${c.Dmm}</td><td>${c.v.toFixed(2)}</td><td>${c.TDH.toFixed(1)}</td><td>${c.kW.toFixed(0)}</td><td>${lakh(c.cap)}</td><td>${lakh(c.energy)}</td><td>${lakh(c.annual)}</td></tr>`).join('')}</tbody></table>`; }
+function warnHTML() { return E.D.warn.length ? E.D.warn.map(w => `<p class="warn">${esc(w)}</p>`).join('') : ''; }
+function refreshAutos() {
+  $$('[data-auto]').forEach(el => { const f = STEPS.flatMap(s => s.f).find(x => x[0] === el.dataset.auto); if (f) { const v = f[3].auto(E.D); el.textContent = v !== '' && v != null ? 'Auto: ' + v : ''; } });
+  const ins = $('#insight'); if (ins) ins.innerHTML = insightHTML(ins.dataset.step);
+  if (STEPS[step].id === 'quotations') { const q = $('#qtable'); if (q) q.innerHTML = quotesTable(); bindQuotes(); }
+}
+function bindForm() {
+  $$('#form [data-p]').forEach(el => {
+    const ev = el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
+    el.addEventListener(ev, () => { const v = el.type === 'checkbox' ? el.checked : el.dataset.n || el.type === 'number' ? (el.value === '' ? 0 : +el.value) : el.value; set(el.dataset.p, v); const full = el.type === 'checkbox' && el.id.startsWith('inc_'); recalc(false); if (full) renderNav(); });
+  });
+  $$('#form [data-rp]').forEach(el => el.addEventListener('input', () => { const arr = get(el.dataset.rp); arr[+el.dataset.ri][el.dataset.rk] = el.dataset.n ? +el.value : el.value; recalc(false); }));
+  $$('#form [data-add]').forEach(b => b.onclick = () => { const f = STEPS.flatMap(s => s.f).find(x => x[0] === b.dataset.add); get(b.dataset.add).push(Object.assign({}, f[3].blank)); recalc(true); });
+  $$('#form [data-del]').forEach(b => b.onclick = () => { get(b.dataset.del).splice(+b.dataset.ri, 1); recalc(true); });
+  $('#prev').onclick = () => { if (step > 0) { step--; renderStep(); save(); } };
+  $('#next').onclick = () => { if (step < STEPS.length - 1) { step++; renderStep(); save(); } else $('#output').scrollIntoView({ behavior: 'smooth' }); };
+  if (STEPS[step].id === 'quotations') bindQuotes();
+  if (STEPS[step].id === 'extra') bindExtra();
+}
+
+/* ---------- quotations ---------- */
+function quotesForm() {
+  const ag = S.quotes.agencies;
+  return `<p class="lede">Items not covered in SoR 2026-27 are priced by quotation. Each one is marked <span class="chip q">Not in SSR</span>. Enter the agencies once, then their quoted rates (excluding GST). The lowest valid rate is adopted${S.tax.cpohQ ? ' and CP & OH 13.615% is added' : ''}, and the comparative statement is compiled in the output.</p>
+  <div class="agencies">${ag.map((a, i) => `<fieldset class="agency"><legend>Agency ${i + 1}</legend>
+    <label class="fld"><span class="lb">Name</span><input type="text" id="ag_${i}_name" data-ag="${i}" data-k="name" value="${esc(a.name)}" placeholder="M/s …"></label>
+    <label class="fld"><span class="lb">Address / licence</span><input type="text" id="ag_${i}_addr" data-ag="${i}" data-k="addr" value="${esc(a.addr)}"></label>
+    <div class="two"><label class="fld"><span class="lb">Quotation no.</span><input type="text" id="ag_${i}_ref" data-ag="${i}" data-k="ref" value="${esc(a.ref)}"></label><label class="fld"><span class="lb">Date</span><input type="date" id="ag_${i}_date" data-ag="${i}" data-k="date" value="${esc(a.date)}"></label></div></fieldset>`).join('')}</div>
+  <div class="rowbtns"><button type="button" class="ghost" id="addAg">Add agency</button>${ag.length > 2 ? '<button type="button" class="ghost" id="delAg">Remove last agency</button>' : ''}<button type="button" class="ghost" id="addQ">Add quotation item</button></div>
+  <div class="tblwrap" id="qtable">${quotesTable()}</div>`;
+}
+function quotesTable() {
+  const ag = S.quotes.agencies;
+  return `<table class="qt"><thead><tr><th>#</th><th>Description (edit as required)</th><th>Qty</th><th>Unit</th>${ag.map((a, i) => `<th>${esc(a.name || 'Agency ' + (i + 1))}<small>Rate, Rs</small></th>`).join('')}<th>Adopted</th></tr></thead><tbody>${E.quotes.map((q, n) => {
+    const st = S.quotes.items[q.q] || { rates: [] }; const isC = (S.quotes.custom || []).find(c => c.key === q.q);
+    return `<tr><td>${n + 1}<span class="chip q">Not in SSR</span></td><td><textarea id="qd_${q.q}" data-qd="${q.q}" rows="3">${esc(q.desc)}</textarea><small class="muted">${esc(q.grp)}</small>${isC ? `<button type="button" class="x" data-qdel="${q.q}" aria-label="Remove item">Remove</button>` : ''}</td><td>${isC ? `<input type="number" id="qq_${q.q}" data-qq="${q.q}" value="${q.qty}">` : inr(q.qty, q.qty % 1 ? 2 : 0)}</td><td>${esc(q.unit)}</td>${ag.map((a, i) => `<td class="${q.low === i ? 'l1' : ''}"><input type="number" inputmode="decimal" id="qr_${q.q}_${i}" data-qr="${q.q}" data-i="${i}" value="${st.rates && st.rates[i] ? st.rates[i] : ''}" placeholder="—"></td>`).join('')}<td class="num">${q.base ? inr(q.base) + `<small>${esc(ag[q.low].name)}</small>` : '<span class="chip warnc">Rates awaited</span>'}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+function bindQuotes() {
+  $$('[data-ag]').forEach(el => el.oninput = () => { S.quotes.agencies[+el.dataset.ag][el.dataset.k] = el.value; E = buildEstimate(S); save(); renderSummary(); renderPlate(); renderTab(); $$('.qt thead th').forEach((th, j) => { const i = j - 4; if (i >= 0 && i < S.quotes.agencies.length) th.firstChild.textContent = S.quotes.agencies[i].name || 'Agency ' + (i + 1); }); });
+  $$('[data-qr]').forEach(el => el.oninput = () => { const st = (S.quotes.items[el.dataset.qr] = S.quotes.items[el.dataset.qr] || { rates: [] }); st.rates = st.rates || []; st.rates[+el.dataset.i] = el.value === '' ? 0 : +el.value; softUpdateQuotes(); });
+  $$('[data-qd]').forEach(el => el.oninput = () => { const st = (S.quotes.items[el.dataset.qd] = S.quotes.items[el.dataset.qd] || { rates: [] }); st.desc = el.value; const c = (S.quotes.custom || []).find(c => c.key === el.dataset.qd); if (c) c.desc = el.value; E = buildEstimate(S); save(); renderTab(); });
+  $$('[data-qq]').forEach(el => el.oninput = () => { const c = S.quotes.custom.find(c => c.key === el.dataset.qq); c.qty = +el.value; softUpdateQuotes(); });
+  $$('[data-qdel]').forEach(b => b.onclick = () => { S.quotes.custom = S.quotes.custom.filter(c => c.key !== b.dataset.qdel); recalc(true); });
+  const a = $('#addAg'); if (a) a.onclick = () => { S.quotes.agencies.push({ name: '', addr: '', ref: '', date: '' }); recalc(true); };
+  const d = $('#delAg'); if (d) d.onclick = () => { S.quotes.agencies.pop(); recalc(true); };
+  const q = $('#addQ'); if (q) q.onclick = () => { S.quotes.custom = S.quotes.custom || []; const sec = 'EM'; S.quotes.custom.push({ key: 'c' + Date.now().toString(36), sec, grp: 'Additional quotation items', desc: 'Describe the item required (make, rating, scope of supply and erection)', unit: 'No', qty: 1 }); recalc(true); };
+}
+function softUpdateQuotes() {
+  E = buildEstimate(S); save(); renderSummary(); renderPlate(); renderTab();
+  // update adopted column without re-rendering inputs
+  const rows = $$('.qt tbody tr'); E.quotes.forEach((q, n) => { const tr = rows[n]; if (!tr) return; const cells = tr.children; const ag = S.quotes.agencies; for (let i = 0; i < ag.length; i++) cells[4 + i].className = q.low === i ? 'l1' : ''; cells[4 + ag.length].innerHTML = q.base ? inr(q.base) + `<small>${esc(ag[q.low].name)}</small>` : '<span class="chip warnc">Rates awaited</span>'; });
+}
+
+/* ---------- extra SoR items ---------- */
+function extraForm() {
+  return `<p class="lede">Search all ${Object.keys(LIB).length.toLocaleString('en-IN')} SoR 2026-27 items (Irrigation Part-I and Electrical Part-III) by code or words, then add the quantity.</p>
+  <div class="search"><input type="search" id="libq" placeholder="e.g. hume pipe, M-20, earthing, IRR-CAW-7-8"><select id="libsec"><option value="CIV">Civil</option><option value="EM">Electro-mechanical</option><option value="HM">Hydro-mechanical</option></select></div>
+  <div id="libres" class="libres"></div>
+  <h4>Added items</h4><div class="tblwrap"><table class="mini"><thead><tr><th>Code</th><th>Description</th><th>Section</th><th>Qty</th><th>Note</th><th></th></tr></thead><tbody>${(S.extra || []).map((e, i) => `<tr><td>${esc(e.code)}</td><td>${esc((LIB[e.code] || {}).d || '').slice(0, 120)}…</td><td>${esc(e.sec)}</td><td><input type="number" id="ex_q_${i}" data-ex="${i}" data-k="qty" value="${e.qty}"></td><td><input type="text" id="ex_n_${i}" data-ex="${i}" data-k="note" value="${esc(e.note || '')}"></td><td><button type="button" class="x" data-exdel="${i}" aria-label="Remove">×</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No items added yet.</td></tr>'}</tbody></table></div>`;
+}
+function libSearch(q) {
+  q = q.trim().toLowerCase(); if (q.length < 2) return [];
+  const words = q.split(/\s+/); return Object.values(LIB).filter(x => { const s = (x.c + ' ' + x.d).toLowerCase(); return words.every(w => s.includes(w)); }).slice(0, 40);
+}
+function bindExtra() {
+  const show = () => { const r = libSearch($('#libq').value); $('#libres').innerHTML = r.map(x => `<div class="libitem"><div><b>${esc(x.c)}</b> <span class="muted">${esc(x.u)} · Rs ${inr(x.r)}</span><p>${esc(x.d.slice(0, 260))}${x.d.length > 260 ? '…' : ''}</p></div><button type="button" class="ghost" data-addc="${esc(x.c)}">Add</button></div>`).join('') || ($('#libq').value.length > 1 ? '<p class="muted">No items match.</p>' : ''); $$('[data-addc]').forEach(b => b.onclick = () => { S.extra.push({ code: b.dataset.addc, sec: $('#libsec').value, qty: 1, note: '' }); recalc(true); }); };
+  $('#libq').oninput = show;
+  $$('[data-ex]').forEach(el => el.oninput = () => { S.extra[+el.dataset.ex][el.dataset.k] = el.dataset.k === 'qty' ? +el.value : el.value; E = buildEstimate(S); save(); renderSummary(); renderPlate(); renderTab(); });
+  $$('[data-exdel]').forEach(b => b.onclick = () => { S.extra.splice(+b.dataset.exdel, 1); recalc(true); });
+}
+
+/* ---------- summary & plate ---------- */
+function renderSummary() {
+  const st = E.secTot, nq = E.quotes.filter(q => !q.base).length;
+  $('#summary').innerHTML = `<p class="eyebrow">Estimate amount</p><p class="big">Rs ${lakh(E.total)} <span>lakhs</span></p>
+  <dl class="kv tight">${['CIV', 'EM', 'HM'].map(s => `<div><dt>${SEC[s]}</dt><dd>${inr(st[s] || 0, 0)}</dd></div>`).join('')}<div class="sum"><dt>ECV</dt><dd>${inr(E.ecv, 0)}</dd></div><div><dt>LS items</dt><dd>${inr(E.lsTot, 0)}</dd></div><div><dt>GST ${S.tax.gst}%</dt><dd>${inr(E.gst, 0)}</dd></div>${E.discom ? `<div><dt>DISCOM charges</dt><dd>${inr(E.discom, 0)}</dd></div>` : ''}<div><dt>Rounding</dt><dd>${inr(E.misc, 0)}</dd></div><div class="sum"><dt>Total</dt><dd>${inr(E.total, 0)}</dd></div></dl>
+  ${nq ? `<p class="chip warnc block">${nq} quotation item${nq > 1 ? 's' : ''} awaiting rates</p>` : ''}${E.D.warn.length ? `<p class="chip warnc block">${E.D.warn.length} design check${E.D.warn.length > 1 ? 's' : ''} to review</p>` : ''}`;
+}
+function renderPlate() {
+  const D = E.D;
+  $('#plate').innerHTML = `<table><tbody>
+  <tr><th>Scheme</th><td>${esc(S.proj.scheme)}</td><th>Ayacut</th><td>${inr(S.proj.ayacut, 0)} ac</td></tr>
+  <tr><th>Discharge</th><td>${D.Qcus.toFixed(2)} cusecs</td><th>Pumps</th><td>${S.hyd.nWork} + ${S.hyd.nStby} × ${D.motorKW} kW</td></tr>
+  <tr><th>Total head</th><td>${D.TDH.toFixed(1)} m</td><th>Transformer</th><td>${D.kva} kVA</td></tr>
+  <tr><th>Pressure main</th><td>${D.Dpm} mm ${S.pm.mat} × ${inr(S.hyd.pmLen, 0)} m</td><th>Main canal</th><td>${D.canal.b} × ${D.canal.y} m</td></tr>
+  <tr class="amt"><th>Estimate</th><td colspan="3">Rs ${lakh(E.total)} lakhs</td></tr></tbody></table>`;
+}
+
+/* ---------- output tabs ---------- */
+const TABS = [['abstract', 'General abstract'], ['subabs', 'Abstracts'], ['detailed', 'Detailed estimate'], ['data', 'Data'], ['comparative', 'Comparative statement'], ['seig', 'Seigniorage'], ['design', 'Design report'], ['drawings', 'Drawings'], ['library', 'Rate library']];
+function renderTabs() { $('#tabs').innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-t="${k}">${l}</button>`).join(''); $$('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; renderTabs(); renderTab(); save(); }); }
+function hdr(t) { return `<div class="dochead"><p>GOVERNMENT OF TELANGANA · IRRIGATION & CAD DEPARTMENT</p><h3>${esc(t)}</h3><p class="work">${esc(S.proj.work)}</p></div>`; }
+function renderTab() {
+  const o = $('#out'); if (!o) return;
+  const f = { abstract: tAbstract, subabs: tSubAbs, detailed: tDetailed, data: tData, comparative: tComparative, seig: tSeig, design: tDesign, drawings: tDrawings, library: tLibrary }[tab];
+  o.innerHTML = f(); if (tab === 'library') bindLibrary();
+}
+function tAbstract() {
+  const groups = { CIV: 'I', EM: 'II', HM: 'III' }; let n = 0;
+  let rows = ''; Object.keys(groups).forEach(s => { if (!E.bySec[s]) return; rows += `<tr class="grp"><td>${groups[s]}</td><td colspan="2">${SEC[s].toUpperCase()}</td></tr>`; Object.keys(E.bySec[s]).forEach((g, i) => { const a = E.bySec[s][g].reduce((x, y) => x + y.amt, 0); rows += `<tr><td>${i + 1}</td><td>${esc(g)}</td><td class="num">${inr(a)}</td></tr>`; }); });
+  rows += `<tr class="sum"><td></td><td>Total cost of civil, E&M and HM works (ECV)</td><td class="num">${inr(E.ecv)}</td></tr><tr class="grp"><td></td><td colspan="2">LS ITEMS</td></tr>`;
+  E.ls.forEach((l, i) => rows += `<tr><td>${i + 1}</td><td>${esc(l[0])}</td><td class="num">${inr(l[1], 0)}</td></tr>`);
+  rows += `<tr><td></td><td>Provision for GST @ ${S.tax.gst}% on (ECV + LS items)</td><td class="num">${inr(E.gst, 0)}</td></tr>`;
+  if (E.cont) rows += `<tr><td></td><td>Contingencies @ ${S.tax.cont}%</td><td class="num">${inr(E.cont, 0)}</td></tr>`;
+  if (E.discom) rows += `<tr><td></td><td>DISCOM service connection & development charges</td><td class="num">${inr(E.discom, 0)}</td></tr>`;
+  rows += `<tr><td></td><td>Miscellaneous and rounding off</td><td class="num">${inr(E.misc, 0)}</td></tr><tr class="sum big"><td></td><td>Total cost of the estimate</td><td class="num">${inr(E.total, 0)}</td></tr>`;
+  return hdr('GENERAL ABSTRACT') + `<div class="tblwrap"><table class="doc"><thead><tr><th>S.No</th><th>Description</th><th>Amount (Rs)</th></tr></thead><tbody>${rows}</tbody></table></div><p class="muted">Amount in lakhs: Rs ${lakh(E.total)}. Rates: SoR 2026-27 Zone-III (rural), without lead charges. Seigniorage reconciled separately as per SoR note 7.</p>`;
+}
+function tSubAbs() {
+  let h = ''; ['CIV', 'EM', 'HM'].forEach(s => {
+    if (!E.bySec[s]) return; let n = 0, rows = '';
+    Object.keys(E.bySec[s]).forEach(g => { rows += `<tr class="grp"><td colspan="7">${esc(g)}</td></tr>`; E.bySec[s][g].forEach(it => { n++; rows += `<tr><td>${n}</td><td class="code">${esc(it.code)}${it.q ? '<span class="chip q">Not in SSR</span>' : ''}</td><td class="desc">${esc(it.desc)}${it.q ? `<small class="muted">${esc(it.src)}</small>` : ''}</td><td class="num">${inr(it.qty, it.qty % 1 ? 3 : 0)}</td><td>${esc(it.unit)}</td><td class="num">${it.rate ? inr(it.rate) : '<span class="chip warnc">awaited</span>'}</td><td class="num">${inr(it.amt)}</td></tr>`; }); });
+    h += hdr('ABSTRACT ESTIMATE · ' + SEC[s].toUpperCase()) + `<div class="tblwrap"><table class="doc"><thead><tr><th>S.No</th><th>Item code</th><th>Description of work</th><th>Qty</th><th>Unit</th><th>Rate (Rs)</th><th>Amount (Rs)</th></tr></thead><tbody>${rows}<tr class="sum"><td colspan="6">Total</td><td class="num">${inr(E.secTot[s])}</td></tr></tbody></table></div>`;
+  }); return h;
+}
+function tDetailed() {
+  let h = ''; ['CIV', 'EM', 'HM'].forEach(s => {
+    if (!E.bySec[s]) return; let n = 0, rows = '';
+    Object.keys(E.bySec[s]).forEach(g => { rows += `<tr class="grp"><td colspan="8">${esc(g)}</td></tr>`; E.bySec[s][g].forEach(it => { n++; rows += `<tr class="ih"><td>${n}</td><td class="code">${esc(it.code)}</td><td colspan="6" class="desc">${esc(it.desc)}</td></tr>`; it.meas.forEach(m => rows += `<tr><td></td><td></td><td class="mdesc">${esc(m.desc)}</td><td class="num">${m.no != null ? m.no : ''}</td><td class="num">${m.l != null ? r3(m.l) : ''}</td><td class="num">${m.b != null ? r3(m.b) : ''}</td><td class="num">${m.d != null ? r3(m.d) : ''}</td><td class="num">${inr(m.qty, 3)}</td></tr>`); rows += `<tr class="sub"><td></td><td></td><td>Total</td><td colspan="4"></td><td class="num">${inr(it.qty, 3)} ${esc(it.unit)}</td></tr>`; }); });
+    h += hdr('DETAILED ESTIMATE · ' + SEC[s].toUpperCase()) + `<div class="tblwrap"><table class="doc det"><thead><tr><th>S.No</th><th>Code</th><th>Description / measurement</th><th>No</th><th>L</th><th>B</th><th>D</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }); return h;
+}
+function tData() {
+  return hdr('DATA (RATE ANALYSIS) FOR ITEMS NOT DIRECTLY IN SoR') + Object.values(E.data).map(d => `<section class="datablk"><h4>Data ${esc(d.key)} · per ${esc(d.unit)}</h4><p class="desc">${esc(d.title)}</p><div class="tblwrap"><table class="doc"><thead><tr><th>Particulars</th><th>Qty / factor</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${d.lines.map(l => `<tr><td>${esc(l[0])}</td><td class="num">${r3(l[1])}</td><td>${esc(l[2])}</td><td class="num">${inr(l[3])}</td><td class="num">${inr(l[4] != null ? l[4] : l[1] * l[3])}</td></tr>`).join('')}<tr class="sub"><td colspan="4">Sub total</td><td class="num">${inr(d.sub)}</td></tr><tr><td colspan="4">Add contractor's profit & overheads @ 13.615%</td><td class="num">${inr(d.cp)}</td></tr><tr class="sum"><td colspan="4">Rate per ${esc(d.unit)}</td><td class="num">${inr(d.rate)}</td></tr></tbody></table></div></section>`).join('') + `<p class="muted">SoR 2026-27 SoR items (IRR-…, ELEC-…) are adopted at the scheduled rates without lead or area allowance; adjust in the Extra items step if leads apply.</p>`;
+}
+function tComparative() {
+  const ag = S.quotes.agencies; if (!E.quotes.length) return hdr('COMPARATIVE STATEMENT') + '<p class="muted">No quotation items in this estimate.</p>';
+  const tot = ag.map((a, i) => E.quotes.reduce((s, q) => s + q.qty * (+((S.quotes.items[q.q] || {}).rates || [])[i] || 0), 0));
+  const complete = ag.map((a, i) => E.quotes.every(q => +((S.quotes.items[q.q] || {}).rates || [])[i] > 0));
+  const valid = tot.map((t, i) => ({ t, i })).filter(o => complete[o.i] && ag[o.i].name);
+  const L1 = valid.length ? valid.reduce((a, b) => b.t < a.t ? b : a) : null;
+  const rows = E.quotes.map((q, n) => { const rs = (S.quotes.items[q.q] || {}).rates || []; return `<tr><td>${n + 1}</td><td class="desc">${esc(q.desc)}</td><td class="num">${inr(q.qty, q.qty % 1 ? 2 : 0)}</td><td>${esc(q.unit)}</td>${ag.map((a, i) => `<td class="num${q.low === i ? ' l1' : ''}">${+rs[i] ? inr(rs[i]) : '—'}</td>`).join('')}<td class="num">${q.base ? inr(q.base) : '—'}</td><td>${q.low >= 0 ? esc(ag[q.low].name) : ''}</td></tr>`; }).join('');
+  return hdr('COMPARATIVE STATEMENT OF QUOTATIONS') + `<div class="tblwrap"><table class="doc"><thead><tr><th>S.No</th><th>Description of item</th><th>Qty</th><th>Unit</th>${ag.map((a, i) => `<th>Quoted rate excl. GST by ${esc(a.name || 'Agency ' + (i + 1))}${a.addr ? `<small>${esc(a.addr)}</small>` : ''}${a.ref || a.date ? `<small>${esc(a.ref)} ${esc(a.date)}</small>` : ''}</th>`).join('')}<th>Lowest rate</th><th>L1 agency</th></tr></thead><tbody>${rows}<tr class="sum"><td colspan="4">Total for quoted quantity</td>${tot.map(t => `<td class="num">${inr(t)}</td>`).join('')}<td colspan="2"></td></tr></tbody></table></div>
+  <p class="note">${L1 ? `Quotations were obtained from ${ag.filter(a => a.name).length} agencies. M/s ${esc(ag[L1.i].name)} quoted the lowest overall amount of Rs ${inr(L1.t)}. Item-wise lowest rates are adopted in the estimate${S.tax.cpohQ ? ' with CP & OH @ 13.615% as per SoR 2026-27 guideline 7.0 (iii)' : ''}.` : 'Enter rates from all agencies to compile the overall comparison.'}</p>`;
+}
+function tSeig() {
+  const rows = E.seigLines.map((l, i) => `<tr><td>${i + 1}</td><td class="code">${esc(l.code)}</td><td>${inr(l.qty, 3)} ${esc(l.unit)}</td><td>${{ ca: 'Coarse aggregate', sand: 'Natural sand', msand: 'Manufactured sand', stone: 'Rubble stone', murum: 'Murum' }[l.mat]}</td><td class="num">${r3(l.coef)}</td><td class="num">${inr(l.mq, 3)}</td><td class="num">${inr(l.rate)}</td><td class="num">${inr(l.amt)}</td></tr>`).join('');
+  return hdr('SEIGNIORAGE CHARGES STATEMENT') + `<div class="tblwrap"><table class="doc"><thead><tr><th>S.No</th><th>Item</th><th>Quantity</th><th>Material</th><th>Coefficient</th><th>Material qty (cum)</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}<tr class="sum"><td colspan="7">Total seigniorage</td><td class="num">${inr(E.seigTot, 0)}</td></tr><tr><td colspan="7">Seigniorage for permit fee (excluding natural sand)</td><td class="num">${inr(E.seigPermitBase, 0)}</td></tr></tbody></table></div><p class="muted">Coefficients per cum of concrete: CA 0.80, natural sand 0.225, manufactured sand 0.225 (as in the model estimate). Rates are editable in Taxes & LS.</p>`;
+}
+
+/* ===== Design report, drawings, library, exports, boot ===== */
+function tDesign() {
+  const D = E.D, h = S.hyd, c = S.canal;
+  const row = (a, b, c2, d) => `<tr><td>${a}</td><td class="f">${b}</td><td class="num">${c2}</td><td>${d || ''}</td></tr>`;
+  const sec = (t, rows) => `<h4>${t}</h4><div class="tblwrap"><table class="doc calc"><thead><tr><th>Parameter</th><th>Formula / basis</th><th>Value</th><th>Reference</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return hdr('HYDRAULIC & ELECTRICAL DESIGN REPORT') +
+    sec('1. Discharge', row('Ayacut', 'given', inr(S.proj.ayacut, 0) + ' ac') + row('Design discharge Qd', h.Qover > 0 ? 'given' : `A / duty = ${S.proj.ayacut} / ${h.duty}`, D.Qcus.toFixed(2) + ' cusecs = ' + D.Qd.toFixed(4) + ' cumec', 'CWC LIS guidelines') + row('Pumping discharge Qp', `Qd × 24 / ${h.hours}`, D.Qp.toFixed(4) + ' cumec') + row('Discharge per pump q', `Qp / ${h.nWork} working`, (D.q * 1000).toFixed(1) + ' lps', `${h.nWork} working + ${h.nStby} standby`)) +
+    sec('2. Heads', row('Static head Hs', `DC FSL − sump MDDL = ${h.dcFSL} − ${h.sumpMDDL}`, D.Hs.toFixed(2) + ' m') + row('Friction in pressure main', `Hazen-Williams: 10.67 L Q^1.852 / (C^1.852 D^4.87), L=${h.pmLen}, C=${h.C}, D=${D.Dpm / 1000} m, + ${h.pmMinor}% minor + exit`, D.hfpm.toFixed(2) + ' m', 'IS 9137, CPHEEO Manual') + row('Pump house losses', `(ΣKs·vs² + ΣKd·vd²)/2g + ${h.hMisc} = (${h.Ks}×${D.vs.toFixed(2)}² + ${h.Kd}×${D.vd.toFixed(2)}²)/19.62 + ${h.hMisc}`, D.hph.toFixed(2) + ' m') + row('Total dynamic head', 'Hs + hf + hph', D.TDH.toFixed(2) + ' m')) +
+    sec('3. Pumps and motors', row('Shaft power per pump', `ρ g q H / ηp = 9.81 × ${D.q.toFixed(4)} × ${D.TDH.toFixed(2)} / ${h.effP}`, D.Pshaft.toFixed(2) + ' kW', 'IS 5120, IS 9137') + row('Motor rating', `P × (1 + ${h.margin}%) → standard`, `${D.motorKW} kW (${D.motorHP.toFixed(0)} HP)`, 'IS 12615 (IE3)') + row('Full load current', 'kW × 1000 / (√3 × 415 × pf × η)', D.Imotor.toFixed(1) + ' A') + row('Suction lift', `pump CL − sump MDDL`, D.suctionLift.toFixed(2) + ' m', D.negSuction ? 'Negative suction: vacuum priming needed' : 'Flooded suction')) +
+    sec('4. Pipe sizes', row('Suction pipe', `√(4q/πV), V ≤ ${h.vSuc} m/s`, `${D.Ds} mm, ${D.vs.toFixed(2)} m/s`, 'IS 10981') + row('Delivery pipe', `V ≤ ${h.vDel} m/s`, `${D.Dd} mm, ${D.vd.toFixed(2)} m/s`) + row('Pressure main', `velocity method ${D.Dv.toFixed(0)} mm → std; economic check below`, `${D.Dpm} mm ${S.pm.mat}, ${D.vpm.toFixed(2)} m/s`, 'CPHEEO Manual ch. 6') + row('Economic diameter', `min (capital × CRF + energy), i = ${h.interest}%, n = ${h.life} yr, ${h.days} d × ${h.hours} h @ Rs ${h.tariff}/kWh`, D.econ.Dmm + ' mm')) + econHTML() +
+    sec('5. Surge and pipe class', row('Wave speed a', `1425 / √(1 + (K/E)(D/t)), K = 2.07 GPa`, D.a.toFixed(0) + ' m/s') + row('Joukowsky surge', 'a·V/g', D.dHj.toFixed(1) + ' m') + row('Design head', `max(TDH + ${(D.surgeFactor * 100).toFixed(0)}% × surge, 1.25 TDH)`, D.Hd.toFixed(1) + ' m = ' + D.bar.toFixed(1) + ' bar', S.pm.zvv ? 'With ZVV + air cushion valve' : 'No surge protection') + (S.pm.mat === 'MS' ? row('MS shell thickness', `p·D / (2 × 0.5 fy × 0.9) + 1 mm, fy = ${S.pm.fy} MPa`, `${(D.treq || 0).toFixed(1)} mm → adopted ${D.tpm} mm`, 'IS 5822, IS 3589') : '') + row('Valve pressure rating', 'design pressure', D.PNl + ' / ZVV test ' + D.zvvClsL, 'IS 14846, IS 5312, AWWA') + row('Air valves', `L / ${S.pm.avSpacing} + 1`, `${D.nAV} nos × ${D.avD} mm`, 'IS 14845, CPHEEO') + row('Scour valves', 'one per km / low point', `${D.nSc} nos × ${D.scD} mm`)) +
+    sec('6. Sump well', row('Volume', `Qp × ${S.sump.det} min`, D.sumpVol.toFixed(1) + ' cum') + row('Bellmouth', '1.5 × suction dia', (D.Db * 1000).toFixed(0) + ' mm') + row('Submergence', `D(1 + 2.3 Fr), Fr = ${D.Fr.toFixed(3)}`, D.subm.toFixed(2) + ' m', 'ANSI/HI 9.8') + row('Floor level', 'MDDL − S − 0.4D', D.sumpFloor.toFixed(2)) + row('Size', S.sump.shape === 'circ' ? 'circular' : 'L along pump row × B', S.sump.shape === 'circ' ? `Ø ${D.sumpDia} m` : `${D.sumpL} × ${D.sumpB} m, depth ${D.sumpH.toFixed(2)} m`, 'IS 3370 (water retaining)') + row('Gravity main', `V ≈ ${S.intake.vG} m/s`, `${D.Dg} mm, loss ${D.hfg.toFixed(2)} m`)) +
+    sec('7. Electrical', row('Input power', `${h.nWork} × ${D.motorKW} / ${h.effM}`, D.kWin.toFixed(1) + ' kW') + row('Transformer', 'kW / 0.95 × 1.25 → std', `${D.kvaReq.toFixed(0)} → ${D.kva} kVA`, 'IS 1180, IS 2026') + row('Capacitor', `kW (tan φ1 − tan φ2), pf ${h.pf} → ${S.ph.pfTarget}`, D.kvar + ' kVAR', 'IS 13340') + row('LT cable', 'XLPE Al 3.5C, derating 0.8', D.tfCable ? `${D.tfCable.runs} × ${D.tfCable.size} sqmm` : '—', 'IS 7098 Pt-1, IS 1255') + row('Earthing', 'pipe electrodes', `${S.tf.earth} CI + ${2 * D.nTot + 2} GI`, 'IS 3043, CEA Regulations 2023')) +
+    sec('8. Canals', row('Main canal discharge', `Qp × ${c.qFrac}`, (D.Qp * c.qFrac).toFixed(3) + ' cumec') + row('Section', `Manning: Q = (1/n) A R^⅔ S^½, n = ${c.n}, S = 1/${c.slope}, z = ${c.z}, b/y = ${c.ratio}`, `b = ${D.canal.b} m, y = ${D.canal.y} m`, 'IS 10430, IS 4745') + row('Velocity', 'Q / A', D.canal.V.toFixed(2) + ' m/s', '0.6 – 2.0 m/s for CC lining') + row('Free board', 'IS 10430 table', D.canal.FB + ' m') + row('Lining', `${c.lining * 1000} mm M-15 CC`, '', 'IS 3873')) +
+    (D.warn.length ? `<h4>Checks to review</h4>` + warnHTML() : '') + `<p class="muted">Design aid only. Hydraulic and structural designs must be checked and approved by the competent design authority (CDO / SE) before sanction.</p>`;
+}
+
+/* ---------- drawings (SVG schematics, not to scale unless stated) ---------- */
+function tDrawings() {
+  const D = E.D, h = S.hyd;
+  // L-section
+  const lv = [h.srcLWL, D.sumpFloor, h.GL, h.dcFSL, h.sumpFSL]; const lo = Math.min(...lv) - 2, hi = Math.max(...lv) + 3;
+  const W = 900, H = 340, y = v => 300 - (v - lo) / (hi - lo) * 260, x0 = 60;
+  const xS = 150, xP = 250, xC = 780;
+  const pm = `M${xP + 40},${y(h.GL - 1)} L${xC - 30},${y(h.dcFSL - 2.5)}`;
+  const ls = `<svg viewBox="0 0 ${W} ${H}" class="dwg" role="img" aria-label="Longitudinal section of the scheme">
+   <rect x="0" y="0" width="${W}" height="${H}" class="paper"/>
+   <path d="M0,${y(h.GL)} L${xS - 40},${y(h.GL)} L${xP + 60},${y(h.GL)} L${xC - 60},${y(h.dcFSL - 1.5)} L${W},${y(h.dcFSL - 1.5)}" class="gl"/>
+   <rect x="${x0 - 40}" y="${y(h.srcLWL)}" width="70" height="${y(lo) - y(h.srcLWL)}" class="water"/>
+   <text x="${x0 - 36}" y="${y(h.srcLWL) - 6}" class="lbl">Source LWL ${h.srcLWL}</text>
+   ${S.intake.inc ? `<line x1="${x0 + 30}" y1="${y(D.sumpFloor + 0.6)}" x2="${xS - 30}" y2="${y(D.sumpFloor + 0.6)}" class="pipe"/><text x="${x0 - 36}" y="${y(lo) + 18}" class="lbl">Gravity main Ø${D.Dg}</text>` : ''}
+   <rect x="${xS - 30}" y="${y(D.sumpTop)}" width="60" height="${y(D.sumpFloor) - y(D.sumpTop)}" class="struct"/>
+   <rect x="${xS - 26}" y="${y(h.sumpFSL)}" width="52" height="${y(D.sumpFloor) - y(h.sumpFSL)}" class="water"/>
+   <line x1="${xS - 26}" y1="${y(h.sumpMDDL)}" x2="${xS + 26}" y2="${y(h.sumpMDDL)}" class="dash"/>
+   <text x="${xS + 34}" y="${y(D.sumpFloor) + 4}" class="lbl">Sump floor ${D.sumpFloor.toFixed(2)}</text><text x="${xS + 34}" y="${y(h.sumpMDDL) + 4}" class="lbl">MDDL ${h.sumpMDDL}</text>
+   <rect x="${xP - 50}" y="${y(h.GL + D.phH)}" width="100" height="${y(h.GL) - y(h.GL + D.phH)}" class="bldg"/>
+   <circle cx="${xP}" cy="${y(h.pumpCL)}" r="10" class="pump"/><text x="${xP - 48}" y="${y(h.GL + D.phH) - 6}" class="lbl">Pump house · ${D.nTot} × ${D.motorKW} kW</text>
+   <path d="M${xS + 10},${y(h.sumpMDDL - D.subm)} L${xS + 10},${y(h.pumpCL)} L${xP - 10},${y(h.pumpCL)}" class="pipe"/>
+   <path d="M${xP + 10},${y(h.pumpCL)} L${xP + 40},${y(h.pumpCL)} L${xP + 40},${y(h.GL - 1)}" class="pipe"/>
+   <path d="${pm}" class="pipe thick"/>
+   <text x="${(xP + xC) / 2 + 10}" y="${(y(h.GL - 1) + y(h.dcFSL - 2.5)) / 2 + 34}" class="lbl b">Pressure main Ø${D.Dpm} ${S.pm.mat} · ${inr(h.pmLen, 0)} m · ${D.vpm.toFixed(2)} m/s</text>
+   ${Array.from({ length: Math.min(D.nAV, 8) }, (_, i) => { const t = (i + 0.5) / Math.min(D.nAV, 8); const xx = xP + 40 + t * (xC - 30 - xP - 40), yy = y(h.GL - 1) + t * (y(h.dcFSL - 2.5) - y(h.GL - 1)); return `<g><line x1="${xx}" y1="${yy}" x2="${xx}" y2="${yy - 16}" class="pipe"/><rect x="${xx - 5}" y="${yy - 24}" width="10" height="8" class="valve"/></g>`; }).join('')}
+   <rect x="${xC - 30}" y="${y(h.dcFSL + 0.8)}" width="70" height="${y(h.dcFSL - 2.8) - y(h.dcFSL + 0.8)}" class="struct"/>
+   <rect x="${xC - 26}" y="${y(h.dcFSL)}" width="62" height="${y(h.dcFSL - 2.8) - y(h.dcFSL)}" class="water"/>
+   <text x="${W - 6}" y="${y(h.dcFSL + 0.8) - 6}" text-anchor="end" class="lbl">Delivery cistern FSL ${h.dcFSL}</text>
+   <rect x="${xC + 40}" y="${y(h.dcFSL)}" width="${W - xC - 40}" height="${y(h.dcFSL - D.canal.y) - y(h.dcFSL)}" class="water"/><text x="${W - 6}" y="${y(h.dcFSL - D.canal.y) + 46}" text-anchor="end" class="lbl">Main canal → fields</text>
+   <text x="${W - 230}" y="${H - 12}" class="lbl">Static head ${D.Hs.toFixed(2)} m · TDH ${D.TDH.toFixed(2)} m</text>
+  </svg>`;
+  // pump house plan
+  const L = D.phL, Wd = D.phW, sc = Math.min(760 / (L + 4), 220 / (Wd + D.sumpB + 3 || 10));
+  const ox = 70, oy = 30, px = m => ox + m * sc, py = m => oy + m * sc;
+  const sB = D.sumpB || D.sumpDia || 4, sL = Math.min(D.sumpL || D.sumpDia || 6, L);
+  let pumps = ''; for (let i = 0; i < D.nTot; i++) { const cx = 1.0 + D.bay * (i + 0.5); pumps += `<rect x="${px(cx - 0.5)}" y="${py(sB + 1.2)}" width="${1.0 * sc}" height="${2.2 * sc}" class="pump"/><line x1="${px(cx)}" y1="${py(sB)}" x2="${px(cx)}" y2="${py(sB + 1.2)}" class="pipe"/><line x1="${px(cx)}" y1="${py(sB + 3.4)}" x2="${px(cx)}" y2="${py(sB + Wd - 1.0)}" class="pipe"/><text x="${px(cx + 0.6)}" y="${py(sB + 2.5)}" class="lbl s">P${i + 1}${i >= h.nWork ? ' (S)' : ''}</text>`; }
+  const plan = `<svg viewBox="0 0 900 ${py(sB + Wd + 2) + 30}" class="dwg" role="img" aria-label="Plan of sump and pump house">
+   <rect x="0" y="0" width="900" height="${py(sB + Wd + 2) + 30}" class="paper"/>
+   <rect x="${px(0.5)}" y="${py(0)}" width="${sL * sc}" height="${sB * sc}" class="water"/><text x="${px(0.6)}" y="${py(0) + 14}" class="lbl">Sump ${S.sump.shape === 'circ' ? 'Ø' + D.sumpDia : D.sumpL + ' × ' + D.sumpB} m</text>
+   <rect x="${px(0)}" y="${py(sB)}" width="${L * sc}" height="${Wd * sc}" class="bldg"/><text x="${px(L - 3.4)}" y="${py(sB + 1.0)}" class="lbl">Panel / erection bay</text>
+   ${pumps}
+   ${D.manifoldL ? `<line x1="${px(1.0 + D.bay * 0.5)}" y1="${py(sB + Wd - 1.0)}" x2="${px(1.0 + D.bay * 0.5) + D.manifoldL * sc}" y2="${py(sB + Wd - 1.0)}" class="pipe thick"/>` : ''}
+   <line x1="${px(1.0 + D.bay * 0.5) + D.manifoldL * sc}" y1="${py(sB + Wd - 1.0)}" x2="${px(1.0 + D.bay * 0.5) + D.manifoldL * sc}" y2="${py(sB + Wd + 1.5)}" class="pipe thick"/><text x="${px(1.0 + D.bay * 0.5) + D.manifoldL * sc + 6}" y="${py(sB + Wd + 1.3)}" class="lbl">To pressure main Ø${D.Dpm}</text>
+   <text x="${px(0)}" y="${py(sB + Wd + 2) + 20}" class="lbl">Pump house ${L} × ${Wd} m · bay ${D.bay} m · NRV + sluice valve on each delivery</text>
+  </svg>`;
+  // canal section (to scale)
+  const cs = D.canal, z = S.canal.z, tw = S.canal.bankTop, cut = Math.min(S.canal.cut, cs.D), hb = Math.max(0, cs.D - cut);
+  const totW = cs.b + 2 * z * cs.D + 2 * tw + 2 * 1.5 * hb + 2; const k = 760 / totW, base = 230, gx = m => 70 + m * k, gy = m => base - m * k;
+  const xl = 1 + 1.5 * hb + tw, bedL = xl + z * cs.D, bedR = bedL + cs.b, xr = bedR + z * cs.D;
+  const sec = `<svg viewBox="0 0 900 270" class="dwg" role="img" aria-label="Cross section of the main canal">
+   <rect x="0" y="0" width="900" height="270" class="paper"/>
+   <line x1="${gx(0)}" y1="${gy(cs.D - cut)}" x2="${gx(totW)}" y2="${gy(cs.D - cut)}" class="gl"/>
+   <path d="M${gx(1)},${gy(0 - cut + cs.D - hb)} L${gx(1 + 1.5 * hb)},${gy(cs.D)} L${gx(xl)},${gy(cs.D)} L${gx(bedL)},${gy(0)} L${gx(bedR)},${gy(0)} L${gx(xr)},${gy(cs.D)} L${gx(xr + tw)},${gy(cs.D)} L${gx(xr + tw + 1.5 * hb)},${gy(cs.D - hb)}" class="struct"/>
+   <path d="M${gx(bedL + z * 0 - z * 0)},${gy(0)} L${gx(bedL - z * cs.y)},${gy(cs.y)} L${gx(bedR + z * cs.y)},${gy(cs.y)} L${gx(bedR)},${gy(0)} Z" class="water"/>
+   <text x="${gx(bedL)}" y="${gy(0) + 18}" class="lbl">b = ${cs.b} m</text><text x="${gx(bedR + z * cs.y) + 6}" y="${gy(cs.y)}" class="lbl">FSL · y = ${cs.y} m</text><text x="${gx(xr) + 6}" y="${gy(cs.D) - 6}" class="lbl">TBL · FB ${cs.FB} m</text>
+   <text x="${gx(0)}" y="${gy(cs.D - cut) - 6}" class="lbl">GL</text><text x="${gx(1)}" y="262" class="lbl">Side slope ${z}:1 · ${S.canal.lining * 1000} mm CC M-15 lining · bed slope 1 in ${S.canal.slope} · V = ${cs.V.toFixed(2)} m/s · drawn to scale</text>
+  </svg>`;
+  return hdr('DRAWINGS (SCHEMATIC)') + `<h4>1. Longitudinal section, source to canal</h4><div class="dwgwrap">${ls}</div><h4>2. Plan of sump and pump house</h4><div class="dwgwrap">${plan}</div><h4>3. Typical cross section of main canal</h4><div class="dwgwrap">${sec}</div><p class="muted">Schematics are generated from the inputs for the estimate. Working drawings to be prepared by the design wing.</p>`;
+}
+
+/* ---------- rate library ---------- */
+function tLibrary() {
+  return hdr('RATE LIBRARY · SoR 2026-27') + `<div class="search"><input type="search" id="libq2" placeholder="Search code or description, e.g. 'CC lining 100 mm' or 'ELEC-8.19'"></div><div id="libres2" class="libres"></div>
+  <h4>Public Health Part-IV tables used for pipes and valves</h4><div class="tblwrap"><table class="doc"><thead><tr><th>Dia (mm)</th><th>DI air valve PN16</th><th>DI sluice valve PN16</th><th>DI reflux (NRV) PN16</th><th>DI butterfly PN16</th><th>ZVV 10 kg/cm²</th><th>MS dismantling joint</th></tr></thead><tbody>${[80, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1200].map(d => `<tr><td>${d}</td><td class="num">${PH.diAV[d] ? inr(PH.diAV[d][1], 0) : ''}</td><td class="num">${PH.diGV[d] ? inr(PH.diGV[d][1], 0) : ''}</td><td class="num">${PH.diNRV[d] ? inr(PH.diNRV[d][1], 0) : ''}</td><td class="num">${PH.diBFV[d] ? inr(PH.diBFV[d][1], 0) : ''}</td><td class="num">${(PH.zvvCI[d] || PH.zvvMS[d]) ? inr((PH.zvvCI[d] || PH.zvvMS[d])[0], 0) : ''}</td><td class="num">${PH.djMS[d] || PH.djCI[d] ? inr(PH.djMS[d] || PH.djCI[d], 0) : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function bindLibrary() { const i = $('#libq2'); if (!i) return; i.oninput = () => { const r = libSearch(i.value); $('#libres2').innerHTML = r.map(x => `<div class="libitem"><div><b>${esc(x.c)}</b> <span class="muted">${esc(x.u)} · Rs ${inr(x.r)}${x.l ? ' · labour Rs ' + inr(x.l) : ''} · ${esc(x.src)}</span><p>${esc(x.d)}</p></div></div>`).join(''); }; }
+
+/* ---------- Excel export ---------- */
+function buildWorkbook() {
+  const wb = XLSX.utils.book_new(); const title = S.proj.work;
+  const addSheet = (name, aoa, cols, fmlCells) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = cols.map(w => ({ wch: w })); if (fmlCells) fmlCells.forEach(([ref, f]) => { ws[ref] = { t: 'n', f }; }); XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31)); return ws; };
+  // cover
+  addSheet('Cover', [['GOVERNMENT OF TELANGANA'], ['IRRIGATION & CAD DEPARTMENT'], [], [title], [], ['AMOUNT OF ESTIMATE', 'Rs ' + lakh(E.total) + ' Lakhs'], [], ['Scheme', S.proj.scheme], ['Location', [S.proj.village, S.proj.mandal, S.proj.district].filter(Boolean).join(', ')], ['Ayacut (acres)', S.proj.ayacut], ['SoR', 'SoR 2026-27, Zone-III'], [], ['Assistant Executive Engineer', '', 'Deputy Executive Engineer', '', 'Executive Engineer'], [S.proj.section, '', S.proj.subdiv, '', S.proj.division]], [34, 40, 30, 4, 30]);
+  // section abstracts with formulas
+  const secRef = {};
+  [['CIV', 'Civil Abs'], ['EM', 'Elec Abs'], ['HM', 'HM Abs']].forEach(([s, nm]) => {
+    if (!E.bySec[s]) return; const aoa = [[title], ['ABSTRACT ESTIMATE FOR ' + SEC[s].toUpperCase()], ['S.No', 'Item code', 'Description of work', 'Qty', 'Unit', 'Rate', 'Amount']]; const f = []; let n = 0;
+    Object.keys(E.bySec[s]).forEach(g => { aoa.push(['', '', g]); E.bySec[s][g].forEach(it => { n++; aoa.push([n, it.code + (it.q ? ' (Not in SSR)' : ''), it.desc, it.qty, it.unit, it.rate, it.amt]); f.push(['G' + aoa.length, `D${aoa.length}*F${aoa.length}`]); }); });
+    aoa.push(['', '', 'Total', '', '', '', E.secTot[s]]); const tr = aoa.length; f.push(['G' + tr, `SUM(G4:G${tr - 1})`]); secRef[s] = `'${nm}'!G${tr}`;
+    addSheet(nm, aoa, [6, 18, 80, 10, 7, 12, 14], f);
+  });
+  // general abstract
+  const ga = [[title], ['GENERAL ABSTRACT'], ['S.No', 'Description', 'Amount']]; const gf = []; const roman = { CIV: 'I', EM: 'II', HM: 'III' };
+  const secRows = []; ['CIV', 'EM', 'HM'].forEach(s => { if (!E.bySec[s]) return; ga.push([roman[s], SEC[s].toUpperCase(), E.secTot[s]]); gf.push(['C' + ga.length, secRef[s]]); secRows.push('C' + ga.length); });
+  ga.push(['', 'Total cost of civil, E&M and HM works (ECV)', E.ecv]); const ecvR = ga.length; gf.push(['C' + ecvR, secRows.join('+')]);
+  ga.push(['', 'LS ITEMS', '']); const lsStart = ga.length + 1; E.ls.forEach((l, i) => ga.push([i + 1, l[0], l[1]])); const lsEnd = ga.length;
+  gf.push(['C' + lsStart, `ROUND(C${ecvR}*${S.tax.cess / 100},0)`], ['C' + (lsStart + 1), `ROUND(C${ecvR}*${S.tax.nac / 100},0)`]);
+  ga.push(['', 'Provision for GST @ ' + S.tax.gst + '% on (ECV + LS items)', E.gst]); gf.push(['C' + ga.length, `ROUND((C${ecvR}+SUM(C${lsStart}:C${lsEnd}))*${S.tax.gst / 100},0)`]); const gR = ga.length;
+  if (E.cont) ga.push(['', 'Contingencies @ ' + S.tax.cont + '%', E.cont]); if (E.discom) ga.push(['', 'DISCOM service connection charges', E.discom]);
+  ga.push(['', 'Miscellaneous and rounding off', E.misc]); ga.push(['', 'TOTAL COST OF THE ESTIMATE', E.total]); gf.push(['C' + ga.length, `SUM(C${ecvR},C${lsStart}:C${ga.length - 1})`]);
+  addSheet('General Abstract', ga, [6, 70, 16], gf);
+  // detailed
+  [['CIV', 'Civil Detailed'], ['EM', 'Elec Detailed'], ['HM', 'HM Detailed']].forEach(([s, nm]) => {
+    if (!E.bySec[s]) return; const aoa = [[title], ['DETAILED ESTIMATE FOR ' + SEC[s].toUpperCase()], ['S.No', 'Item code', 'Description', 'No', 'L', 'B', 'D', 'Qty', 'Unit']]; let n = 0;
+    Object.keys(E.bySec[s]).forEach(g => { aoa.push(['', '', g]); E.bySec[s][g].forEach(it => { n++; aoa.push([n, it.code, it.desc]); it.meas.forEach(m => aoa.push(['', '', m.desc, m.no, m.l != null ? r3(m.l) : '', m.b != null ? r3(m.b) : '', m.d != null ? r3(m.d) : '', r3(m.qty), it.unit])); aoa.push(['', '', 'Total', '', '', '', '', it.qty, it.unit]); }); });
+    addSheet(nm, aoa, [6, 16, 80, 6, 9, 9, 9, 12, 7]);
+  });
+  // data
+  const da = [[title], ['DATA (RATE ANALYSIS)']]; Object.values(E.data).forEach(d => { da.push([], ['Data ' + d.key, d.title], ['Particulars', 'Qty', 'Unit', 'Rate', 'Amount']); d.lines.forEach(l => da.push([l[0], r3(l[1]), l[2], l[3], r2(l[4] != null ? l[4] : l[1] * l[3])])); da.push(['Sub total', '', '', '', d.sub], ["Add CP & OH @ 13.615%", '', '', '', d.cp], ['Rate per ' + d.unit, '', '', '', d.rate]); });
+  addSheet('Data', da, [70, 10, 8, 12, 14]);
+  // comparative
+  const ag = S.quotes.agencies; const ca = [[title], ['COMPARATIVE STATEMENT OF QUOTATIONS'], ['S.No', 'Description', 'Qty', 'Unit'].concat(ag.map((a, i) => 'Quoted rate excl. GST by ' + (a.name || 'Agency ' + (i + 1)) + (a.addr ? ', ' + a.addr : '') + (a.ref ? ' (' + a.ref + ' ' + a.date + ')' : ''))).concat(['Lowest rate', 'L1 agency'])];
+  E.quotes.forEach((q, n) => { const rs = (S.quotes.items[q.q] || {}).rates || []; ca.push([n + 1, q.desc, q.qty, q.unit].concat(ag.map((a, i) => +rs[i] || '')).concat([q.base || '', q.low >= 0 ? ag[q.low].name : 'Rates awaited'])); });
+  const cf = []; const lastQ = ca.length; ca.push(['', 'Total for quoted quantity', '', ''].concat(ag.map(() => 0)));
+  ag.forEach((a, i) => { const col = XLSX.utils.encode_col(4 + i); cf.push([col + (lastQ + 1), `SUMPRODUCT(C4:C${lastQ},${col}4:${col}${lastQ})`]); });
+  addSheet('Comparative', ca, [6, 70, 8, 7].concat(ag.map(() => 22)).concat([14, 24]), cf);
+  // one sheet per agency (quotation copy)
+  ag.forEach((a, i) => { if (!a.name) return; const qa = [['To'], ['The Executive Engineer'], [S.proj.division], [], [title], ['Quotation rates by ' + a.name + (a.addr ? ', ' + a.addr : '')], ['Quotation No: ' + (a.ref || '') + '   Date: ' + (a.date || '')], ['S.No', 'Description of item', 'Qty', 'Per', 'Rate', 'Amount']]; const f = []; E.quotes.forEach((q, n) => { const r = +((S.quotes.items[q.q] || {}).rates || [])[i] || 0; qa.push([n + 1, q.desc, q.qty, q.unit, r, r2(r * q.qty)]); f.push(['F' + qa.length, `C${qa.length}*E${qa.length}`]); }); qa.push(['', 'Total', '', '', '', 0]); f.push(['F' + qa.length, `SUM(F9:F${qa.length - 1})`]); qa.push([], ['Rates exclusive of GST']); addSheet('Quotation-' + (i + 1), qa, [6, 70, 8, 7, 12, 14], f); });
+  // seigniorage
+  const sa = [[title], ['SEIGNIORAGE CHARGES STATEMENT'], ['Item code', 'Quantity', 'Unit', 'Material', 'Coefficient', 'Material qty', 'Rate', 'Amount']]; E.seigLines.forEach(l => sa.push([l.code, r3(l.qty), l.unit, l.mat, l.coef, r3(l.mq), l.rate, r2(l.amt)])); sa.push(['Total', '', '', '', '', '', '', E.seigTot]);
+  addSheet('Seigniorage', sa, [16, 12, 7, 12, 10, 12, 8, 12]);
+  // design
+  const D = E.D; const ds = [[title], ['DESIGN SUMMARY'], ['Design discharge (cusecs)', r3(D.Qcus)], ['Pumping discharge (cumec)', r3(D.Qp)], ['Per pump (lps)', r2(D.q * 1000)], ['Static head (m)', r2(D.Hs)], ['Friction in main (m)', r2(D.hfpm)], ['Total head (m)', r2(D.TDH)], ['Shaft power per pump (kW)', r2(D.Pshaft)], ['Motor (kW)', D.motorKW], ['Pumps', `${S.hyd.nWork} working + ${S.hyd.nStby} standby`], ['Transformer (kVA)', D.kva], ['Capacitor (kVAR)', D.kvar], ['Suction / delivery (mm)', `${D.Ds} / ${D.Dd}`], ['Pressure main', `${D.Dpm} mm ${S.pm.mat}, ${S.hyd.pmLen} m, ${r2(D.vpm)} m/s`], ['Design head (m)', r2(D.Hd)], ['Valve class', D.PNl], ['Air valves / scour valves', `${D.nAV} × ${D.avD} / ${D.nSc} × ${D.scD}`], ['Sump', S.sump.shape === 'circ' ? 'Dia ' + D.sumpDia : D.sumpL + ' x ' + D.sumpB + ' x ' + r2(D.sumpH)], ['Main canal b x y (m)', D.canal.b + ' x ' + D.canal.y], ['Canal velocity (m/s)', r2(D.canal.V)]];
+  addSheet('Design', ds, [34, 50]);
+  return wb;
+}
+async function saveFile(filename, data) {
+  const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+  if (dl) { try { await dl.save({ filename, data }); toast('Saved ' + filename); } catch (e) { if (e && e.code !== 'declined') toast('Could not save the file here (' + (e.code || 'error') + ').'); } return; }
+  const blob = data instanceof Blob ? data : new Blob([data]); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); toast('Downloaded ' + filename);
+}
+function fname(ext) { return ((S.proj.scheme || 'LIS') + ' estimate SoR 2026-27').replace(/[^\w\- ]+/g, '').trim() + '.' + ext; }
+async function exportExcel() { if (!window.XLSX) { toast('The Excel library did not load. Check the connection and try again.'); return; } const wb = buildWorkbook(); const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }); await saveFile(fname('xlsx'), new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+async function exportJSON() { await saveFile(fname('json'), JSON.stringify(S, null, 1)); }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 3500); }
+
+/* ---------- boot ---------- */
+async function boot() {
+  try { const r = await fetch('sor2026.json'); loadLib(await r.json()); }
+  catch (e) { $('#form').innerHTML = '<p class="warn">The SoR 2026-27 rate file (sor2026.json) could not be loaded. Keep it in the same folder as this page.</p>'; return; }
+  if (!load()) { S = baseState(); PRESETS.ragadapa.apply(S); $('#presetNote').textContent = PRESETS.ragadapa.note; }
+  $('#preset').innerHTML = '<option value="">Load an example…</option>' + Object.keys(PRESETS).map(k => `<option value="${k}">${esc(PRESETS[k].label)}</option>`).join('');
+  $('#preset').onchange = e => { if (e.target.value) { applyPreset(e.target.value); e.target.value = ''; } };
+  $('#xl').onclick = exportExcel; $('#sv').onclick = exportJSON;
+  $('#op').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { S = deepMerge(baseState(), JSON.parse(rd.result)); recalc(true); toast('Inputs opened'); } catch (er) { toast('That file is not a saved estimate.'); } }; rd.readAsText(f); e.target.value = ''; };
+  const inArtifact = !!(window.claude && window.claude.use);
+  const pb = $('#pr'); if (!inArtifact) { pb.hidden = false; pb.onclick = () => window.print(); }
+  $('#libcount').textContent = Object.keys(LIB).length.toLocaleString('en-IN');
+  renderTabs(); recalc(true);
+}
+document.addEventListener('DOMContentLoaded', boot);
+
+</script>
+
+</html>
